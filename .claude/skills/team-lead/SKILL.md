@@ -94,8 +94,8 @@ Pick the mode from the arguments. No arguments → run `status`.
    Branch type: `feature/`, `fix/`, `chore/`. If the repo's existing branches use another pattern, follow it.
 3. Post a short comment on the issue as the lead: `Picked up by @<user>, branch <name>.`
 4. Hand off the build:
-   - If a `feature-build` skill is available in this project, suggest `/feature-build build` with the issue's title
-     and acceptance criteria. The lead's job ends here until the PR.
+   - If a `feature-build` skill is available in this project, suggest `/feature-build <issue title> (#<n>)`; it reads the
+     issue's acceptance criteria itself. The tests follow in `/feature-test`. The lead's job ends here until the PR.
    - Otherwise tell the user to build it, commit with `Refs #<n>`, and come back with `/team-lead review <pr>`.
 5. Remind them of the PR rules in one block: the title in the repo's commit style, `Closes #<n>` in the body, the
    repo's PR template, and the checks to run locally first.
