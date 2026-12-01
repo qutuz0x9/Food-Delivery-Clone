@@ -11,31 +11,35 @@ them, with `00- Overview.md` as the hub:
 | --- | --- |
 | `00- Overview.md` | Phase 1, together with the Database Diagram; **updated after every step below** |
 | `01- Database Diagram.md` | Phase 1: before the first design question (extend: before the impact analysis) |
-| `02- Test Design.md` | Phase 1: by the `test-designer` agent, right after the Edge cases section; its Test cases section after the plan |
+| `02- Test Design.md` | Phase 1: by the `test-designer` agent, right after the Edge cases section; its All cases section after the plan |
 | `03- Design Review (You vs Me).md` | Phase 1: after the You vs me table, the rating and the plan, before "Reply `go`" |
 | `04- Logic & Flow.md` | Phase 1: right after the Design Review, from the agreed design; Phase 2 adds the real code names |
 | `05- Build Log.md` | Phase 2: after Verify and Progress, before the report |
 | `06- To-Do.md` | Phase 2: right after the Build Log |
 | `NN- (Review) <headline>.md` (07, 08, ...) | every `/feature-build review` of this feature, one note per review |
 | `NN- (Review) Piece Reviews.md` | the first `/feature-build review <piece>`; every later piece review is appended (see `review.md`) |
+| `NN- (Review) Own It.md` | the own-it check of auto pieces (`go.md`) |
+| `NN- Test Map`, `NN- Unit Tests`, `NN- Integration Tests`, `NN- E2E Tests` | `/feature-test`; their format is in `../feature-test/notes.md` |
 | `NN- (Final Review) <Feature>.md` | `/feature-build final-review`; its format is in `final-review.md` |
 | `NN- (Git Review) PR <n>.md` | `/feature-build git-review`, after the merge; its format is in `git-review.md` |
+
+With `go-auto` or `go-me <pieces>`, the Build Log and the To-Do change (`go.md`, "Notes").
 
 A note takes the next free number when it is written, so the numbers above are for build mode. Extend mode has no
 Test Design note, so its later notes are one lower (`02- Design Review`). Older feature folders keep the numbers they
 were written with.
 
-Two notes live **outside** the feature folders, shared by all features:
-`04- Projects/<project>/03- Development/Features/00- Design Checklist.md` (see "Design Checklist" below) and
-`00- Git Checklist.md` next to it (see `git-review.md`).
+Three notes live **outside** the feature folders, shared by all features:
+`04- Projects/<project>/03- Development/Features/00- Design Checklist.md` (see "Design Checklist" below),
+and next to it `00- Git Checklist.md` (see `git-review.md`) and `00- Test Checklist.md` (see `../feature-test/notes.md`).
 
 ## 00- Overview.md
 
 `type/project`. The feature's home page: the user opens it first, and it always shows the current state. Keep it
 short: it points to the other notes, it doesn't repeat them.
 
-1. A `>[!Summary]` callout: the endpoint in one line, the status (`designing`, `building`, `in review`,
-   `final-reviewed (<score>/10)`, `done`), the start date and the latest date, the plan's path in the repo.
+1. A `>[!Summary]` callout: the endpoint in one line, the status (`designing`, then the phase from
+   `progress-rules.md`, e.g. `in progress`, `testing: unit`, `done`), the start date and the latest date, the plan's path in the repo.
 2. `# <Feature>`
 3. `## Notes, in the order I use them`: number | link | what it's for, one row per note that exists.
 4. `## My pieces`: number | piece | score (from the final review, `—` before it) | status with ✅ 🟡 🔴 and the next
@@ -125,8 +129,9 @@ In the first interview message, give the note's path in one line ("the tables ar
 
 `type/reference`, tags `topic/testing` and `concept/testing`. The `test-designer` agent
 (`.claude/agents/test-designer.md`) writes it right after the Edge cases section of the design interview, in build
-mode only. It teaches the test-design techniques on the user's own feature. Once the design is agreed, it becomes the
-feature's list of test cases.
+mode only (`/feature-test` writes it for older features). It teaches the test-design techniques on the user's own
+feature. Once the design is agreed, it becomes the feature's list of cases. **It never says how to test a case** (level,
+assertions, test names): those are the user's answers in `/feature-test`.
 
 Sections, in order:
 
@@ -135,13 +140,13 @@ Sections, in order:
 2. `# <Feature>: Edge Cases and Test Design`
 3. `## The techniques`: one line for each technique used in this note, saying what it is and what kind of bug it
    finds, in simple words. Don't use this feature's cases as examples, because that would give away the answers.
-4. `## My cases, by technique`: a table of # | my case (the user's words, shortened) | technique | test layer (schema,
-   service, route, repository). Cases from the Errors section count too.
+4. `## My cases, by technique`: a table of # | my case (the user's words, shortened) | technique. Cases from the Errors
+   section count too.
 5. `## Hints`: the agent's hints as checkboxes, `- [ ] [Technique] <statement>`, so the user can tick each one they
    act on.
-6. `## Test cases (after the design)`: until the You vs me table, only one line: "Filled in after the You vs me
+6. `## All cases (after the design)`: until the You vs me table, only one line: "Filled in after the You vs me
    table, so the hints stay hints." After the plan is written, Claude replaces that line with a table of # | case |
-   mine or missed | technique | layer | expected result | test (`describe › it` from plan section 9) | written by.
+   mine or missed | technique | plan section (2 or 8).
 
 The agent's full list of missed cases never goes in this note before the You vs me table.
 
@@ -305,16 +310,16 @@ Anything still open goes in the To-Do note, not here.
      error classes to use (with their file), the rules and edge cases it must respect, and the plan section that
      explains them. Never the solution code, and no exact ORM or Zod call (asking "how do I call X?" is a free API
      lookup).
-   - **Tests:** the test file and the `describe` / `it` names that cover it, with "read their `expect` lines first:
-     they say exactly what the piece must do". When no test covers it: the manual check (the exact request or
-     script).
+   - **Tests:** the test file and the `describe` / `it` names that cover it, with "read their `expect` lines first".
+     They cover the success and the key failure only, so add: "the other errors are in plan sections 2 and 8". When no
+     test covers it: the manual check (the exact request or script).
    - **Run:** the exact command (e.g. `npx vitest run auth.service -t logoutCustomer`).
    - **Done when:** which tests turn green, then "run `npm run lint` too, because an unused variable often means a
      missing step", then "→ `/feature-build review <piece>`".
 5. `## When I'm stuck`: say "hint for `<piece>`" to get hints that grow one level per request; ask "how do I call
    `<API>`?" for a free API example (it doesn't count as a hint); paste an error to get it explained (not fixed).
-6. `## Finish`: checkboxes for the full test run (`npm test` shows `<total> passed`), the type check, lint, and
-   `/feature-build review`.
+6. `## Finish`: checkboxes for the full test run (`npm test` shows `<total> passed`), the type check, lint,
+   `/feature-build review`, then `/feature-test map`.
 7. `## Can wait`: open points left by the build that do not block the user's pieces (a decision for later, a container
    still running), so they don't worry about them now.
 
@@ -338,7 +343,7 @@ root and the user can go back over their mistakes feature by feature.
   5. `## Investigation`: one `###` per failure or problem, quoting the failure message, the test's expectation and
      the user's code (real excerpts), explaining what happens at runtime, and ending with a hint as a question.
   6. `## Root cause`: a table of problem | cause | `file:line`.
-  7. `## Review`: the review format from `review.md`: Tests, Test coverage, Good, Must fix, Should fix, Nice to have, Verdict,
+  7. `## Review`: the review format from `review.md`: Tests, Good, Must fix, Should fix, Nice to have, Verdict,
      Check your understanding, SQL check. Hints and questions only; never corrected code.
   8. `## How to verify after the fixes`: the commands, with the goal for each.
   9. `## Key Takeaways`: 3–5 lessons the user can reuse in the next feature.

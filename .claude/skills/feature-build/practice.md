@@ -15,12 +15,14 @@ Trains reading code you didn't just write, and thinking about the impact of a ch
 3. **Compare** in a **You vs me** table, with the same verdicts and rating as the design round in `build.md`. Agree on the change. Write the **Design Review** note (see `notes.md`), with the impact list as "My answers", and the **Logic & Flow**
    note (see `notes.md`) for the changed flow: the whole flow after the change, and in "Decisions, one by one" only the
    decisions the change adds or moves, each marked **New** or **Changed**.
-4. **Plan:** a short plan covering only what changes, using the plan template sections that apply.
-5. **Scaffold** (after `go`):
-   - First create the branch `enhance/<change-slug>`, as in `build.md` (Phase 2, "First, the branch").
-   - Claude makes the boilerplate changes.
+4. **Plan:** a short plan covering only what changes, using the plan template sections that apply. **Sections 2, 8 and 9
+   are always there** (`unchanged` when nothing changes), because `/feature-test` reads them. Keep the template's numbers.
+5. **Scaffold** (after `go-me` or `go-auto`, see `go.md`; the steps are for `go-me`):
+   - First check the branch, as in `build.md` (Phase 2, "First, the branch"). The user creates it.
+   - Claude makes the boilerplate changes, the API spec included (as in `build.md`, Phase 2, step 3).
    - The user's changes inside existing code get `LEARN-TODO (extend, <stage>)` markers at the exact spot, with no `throw`, so existing behavior keeps working.
-   - Update or add tests so they fail until the change is made.
+   - Update the tests the change breaks, and add its approval tests, so they fail until the change is made. The other
+     tests are left for `/feature-test`.
    - The stage follows the concept involved.
    - Write the **Build Log** and **To-Do** notes (see `notes.md`).
 6. **Review:** with `/feature-build review`, as usual. Also check that old behavior still works, and that the migration is safe for existing data.
@@ -47,7 +49,7 @@ Trains debugging: reproduce, find the root cause, fix, and add a regression test
    | 3 | N+1 queries, a `catch` that swallows the error, a race condition window, a wrong date/timezone calculation | subtle; the ticket shows logs or timing |
 
 3. **Plant the bug.** Remember the current branch name. Then:
-   - create the branch `learn/bug-hunt-<n>`
+   - ask the user to run `git switch -c learn/bug-hunt-<n>`, and wait until `git branch --show-current` shows it
    - make one small change
    - commit it with the message `bug-hunt <n> setup`
 
@@ -112,9 +114,21 @@ export function reserveItem(stock: number): number {
 }
 ```
 
+### Test drills
+
+For a recurring mistake about tests (a rejected call awaited before `expect`, a fake that returns what is asserted):
+
+- The file is `.learning/drills/NN-<concept-slug>.drill.ts`. The `.drill.ts` ending keeps it out of `npm test`.
+- It holds a tiny, correct function, a broken version of it, and 1–2 empty `it.todo` tests with a `LEARN-TODO (drill)`
+  marker. A constant at the top chooses the version: `const run = process.env.BROKEN ? broken : correct;`
+- Create `.learning/drills/vitest.config.ts` once, with `test: { include: [".learning/drills/**/*.drill.ts"] }`. Run with
+  `npx vitest run --config .learning/drills/vitest.config.ts NN-<concept-slug>`.
+- **Passed** means green with the correct version **and** red with `BROKEN=1`, on the assertion.
+- It counts for the recurring mistake and the focus, not as an approval of a test concept.
+
 ### Check: `/feature-build drill check`
 
-1. Run the drill file. All checks must pass.
+1. Run the drill file. All checks must pass (a test drill: both runs above).
 2. Read the code: is it the pattern, or a workaround that only satisfies the checks?
 3. One "why" question about it, in an interview style (e.g. "What does `instanceof` check?").
 4. **Record** it in the Drills table of `.learning/progress.md`: `passed` (hints 0–2), `assisted` (hint 3 or 4), or

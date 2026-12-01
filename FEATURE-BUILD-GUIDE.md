@@ -48,7 +48,11 @@ If you read only this section, you can use the skill well.
 | `/feature-build <feature>` | you start a new learning feature | design 10–15 min, then 1–3 h of pieces |
 | `/feature-build review <piece>` | you finished one piece and its tests are green | 5 min |
 | `/feature-build review` | all pieces are done | 10–15 min |
-| `/feature-build final-review` | you want the correct version of every piece (counts as assisted) | 15 min |
+| `/feature-test map` | your pieces are approved: decide which test levels the feature needs | 5 min |
+| `/feature-test unit` · `integration` · `e2e` | one level at a time: plan its tests, then write them | 10 min, then 30–60 min |
+| `/feature-test review [test]` | a test is green, or a whole level is done | 5–10 min |
+| `/feature-test check` | you want to know which cases have no test | 5 min |
+| `/feature-build final-review` | your tests are approved: required before `done` (corrected pieces count as assisted) | 15 min |
 | `/feature-build late` | you feel late, or you want Claude to write your piece | 2 min |
 | `/feature-build ship <feature>` | the project must move, and you don't want to learn this one | Claude builds it |
 | `/feature-build extend <change>` | you change a feature that already exists | like a small feature |
@@ -76,16 +80,18 @@ A mid-level engineer can do 5 things. Every mode trains some of them:
 | --- | --- | --- |
 | 1. Design | contract, data, errors, transactions, edge cases, tests | the design interview |
 | 2. Implement | write it without step-by-step help, even from an empty folder | your pieces, solo, bootstrap |
-| 3. Test | choose what to test, and write good tests | the test list, your test pieces |
+| 3. Test | choose what to test, and write good tests | `/feature-test`, one level at a time, after your pieces are approved |
 | 4. Read, debug, review | work in code you didn't write | bug hunt, PR review, extend |
 | 5. Explain | say why, as in an interview | explain-backs, PR descriptions, "why" questions |
 
 **Who writes what:**
 
 - **You:** the design, your final flow, and the core logic: service methods and transactions, Zod rules, repository
-  queries, translating database errors. Sometimes also 1–2 tests, one foundation, or one refresher.
+  queries, translating database errors. Sometimes also one foundation or one refresher. Then your tests, in
+  `/feature-test`.
 - **Claude:** everything that would teach you nothing new: routes, controllers, wiring, mappers, types, migrations,
-  middleware, error classes, config and the other tests. You never fix boilerplate.
+  middleware, error classes, config and the approval tests (one success and the key failure of each piece). You never
+  fix boilerplate.
 
 ## 4. Before a feature: pick the right kind
 
@@ -164,25 +170,25 @@ You rewrite the flow yourself, as a numbered list from request to response, fixi
 and gives hints, not answers (at most 2 rounds). Your flow goes into plan §3, in your words. This is where the design
 becomes yours.
 
-### Step 5: Approve the plan with `go`
+### Step 5: Choose `go-me` or `go-auto`
 
 The plan is in `.learning/plans/<feature>.md`. Chat shows only section 10, **My part**: your pieces, in order, each with
-a time box. Reply:
+a time box. Choose who types the code:
 
-```txt
-go
-```
+| Reply | What happens |
+| --- | --- |
+| `go-me` (or `go`) | you write your pieces; Claude writes the rest |
+| `go-me service, 3` | you write only the pieces you name; Claude writes the others too |
+| `go-auto` | Claude writes everything; you read it and answer 3 "why" questions (the own-it check) |
 
-Or add your time estimate for each piece, in minutes. It's optional, and it trains estimating:
-
-```txt
-go 20 40 45 15
-```
+The questions come first in both, so you always design. Auto pieces aren't skips, but they give no approvals and no
+scores. `/feature-test` asks the same choice for each test level.
 
 ### Step 6: The scaffold
 
-Claude creates the branch `feature/<feature>`, writes all its own files and tests, and creates your pieces. Each piece
-in the code is a single line plus a stub:
+You (or `/team-lead start`) create the branch first. Claude never does; on `main` it stops and waits. Then Claude writes
+all its own files and the approval tests, and creates your pieces (`go-auto` has none). Each piece in the code is a
+single line plus a stub:
 
 ```ts
 async getProfile(userId: string): Promise<CustomerProfileResponse> {
@@ -238,9 +244,16 @@ When all pieces are done: `/feature-build review`.
 - You get the test results, lint findings, must-fix and should-fix items (as hints), a "why" question about your code
   and a **SQL check** (you write the SQL you expect the ORM to run, then compare it with the real one).
 
-### Step 10: When approved, the PR description
+### Step 10: Tests, then the final review
 
-To mark the feature `done`, write:
+When the review is approved, run `/feature-test map`, then do the levels it needs, one at a time: `unit`,
+`integration`, `e2e`. Each one has its own questions, tests, review and score. Then run `/feature-build final-review`. **It is required: a feature isn't `done` without it.** It scores every piece out of 10,
+shows the **correct version** of each one, built and tested in a copy, never in your files, and updates your CV Log.
+You type the fixes yourself. Every piece it has to correct counts as **assisted**.
+
+### Step 11: The commits and the PR
+
+To finish the feature, write:
 
 - a commit message, Conventional Commits style: `feat(customers): get my profile`
 - a short PR description: what, why, how you tested it, and one risk or trade-off
@@ -248,12 +261,6 @@ To mark the feature `done`, write:
 
 This is interview practice: any honest answer counts. Claude gives 2–3 lines of feedback and commits only if you ask.
 Then it tells you what changed in your progress, for example "`include relations` moved to Unguided".
-
-### Step 11 (optional): Final review
-
-`/feature-build final-review` scores every piece out of 10 and shows the **correct version** of each one, built and
-tested in a copy, never in your files. You type the fixes yourself. Every piece it has to correct counts as
-**assisted**, so use `review` first and `final-review` last.
 
 ## 6. When you feel late
 
@@ -409,7 +416,8 @@ numbering (for example `06- Reviews.md`).
 - **Foundations:** 7 base parts of an app (error classes and errorHandler, validate middleware, controller and router,
   module wiring, data model and migration, mapper and response types, createApp and Supertest). One per feature: you
   write it, or explain it back. Bootstrap can mark them `written` too.
-- **Test writing:** on after 2 `done` features; then you write 1–2 test bodies per feature.
+- **Tests:** every feature, in `/feature-test`, one level at a time. You write up to 4 unit, 3 integration and 1 E2E test,
+  and Claude writes the rest of a level after yours are approved.
 - **Refresher:** every 3rd `done` feature, one graduated concept comes back for you to write.
 - **Focus:** a concept from a solo weakness or a repeated mistake gets priority until you get it right once.
 - **Recurring mistake:** a must-fix that appears in 2+ reviews. It gets a drill, and it's removed after 2 approved
@@ -444,8 +452,8 @@ Next time, `/feature-build progress` shows where you stopped.
 **I don't agree with Claude's design.** Say why. If your design is valid, it's marked "Different, valid" and used.
 If it's risky, you get the trade-off and you choose.
 
-**Should I use `final-review` on every feature?** No. Use `review` until it's approved. Use `final-review` when you
-want to see the full correct versions, knowing that corrected pieces count as assisted.
+**Should I use `final-review` on every feature?** Yes, it is required before `done`. Use `review` until it's approved
+and write your tests first, because `final-review` shows the solutions and corrected pieces count as assisted.
 
 ## 14. Where things live
 

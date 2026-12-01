@@ -131,4 +131,5 @@ callout at the end. Rebuild it from earlier commit reviews in the vault the firs
 - Update the **Git** concepts (names in `progress-rules.md`): a part scored 8 or more with no Must fix counts as one
   approval for its concept; a Must fix keeps it where it is.
 - A Must fix that also appeared in an earlier git review is a **recurring mistake** (same rules as code mistakes).
-- If the feature's status was waiting for the merge, set it to `done`.
+- If the merge was the last thing missing (`progress-rules.md`, "When a feature is `done`"), set the status to `done`.
+  If something else is missing, such as `final-review`, say what and leave the status.

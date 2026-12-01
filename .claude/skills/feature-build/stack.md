@@ -18,21 +18,22 @@ Check these in `package.json`. Don't guess.
 
 - **Express 5:** errors thrown in async handlers reach the error handler automatically.
 - **Express 4:** wrap async handlers with an `asyncHandler` helper.
-- **Prisma:** follow the installed version and the `generator` block in `schema.prisma` for where the client is generated and how to import it.
+- **Prisma 8:** the data model is `src/prisma/contract.prisma`, the client is `src/prisma/db.ts` (`db.orm`, `db.sql`,
+  `db.transaction`), and there is no `PrismaClient`. Follow the `prisma-8` skill, and never upgrade it unasked.
 - **Zod:** follow the installed major version (v3 and v4 APIs differ).
 - **JavaScript projects:** match the module system (`"type": "module"` means ESM, otherwise CommonJS). Use JSDoc types only if the project already does.
 
 ## Default layout
 
-If the project already has a layout, follow it and copy the naming of the closest existing feature. Otherwise use this layout. Use `.js` instead of `.ts` for JavaScript.
+**This project has its own layout** (`CLAUDE.md`, "Planned Architecture"): follow it, and copy the naming of the closest
+existing feature. The layout below is only for a new, empty project. Use `.js` instead of `.ts` for JavaScript.
 
 ```txt
-prisma/schema.prisma
 src/
+  prisma/contract.prisma        the data contract, its generated files and db.ts (the client)
   app.ts                        createApp(): middleware, module routers, errorHandler last
   server.ts                     calls createApp() and listens
   lib/
-    prisma.ts                   PrismaClient singleton + DbClient type
     password-hasher.ts
   common/
     errors/                     AppError base + BadRequest/Unauthorized/NotFound/Conflict errors
@@ -69,10 +70,9 @@ src/
   - `ZodError` → 400 with the field issues.
   - Anything else → log it, then return 500 with a generic message.
   - **Do not map Prisma error codes here.** Translating database errors is a user concept. The plan says which layer does it.
-- **`lib/prisma.ts`:**
-  - Exports the client and `type DbClient = PrismaClient | Prisma.TransactionClient`.
-  - Turns on query logging when `PRISMA_LOG_QUERIES=1`, for the SQL check in review.
-  - Repository methods that may run inside a transaction take `db: DbClient = this.prisma` as the last parameter.
+- **`src/prisma/db.ts`:**
+  - Exports `db` and the types `Db`, `Tx`, `DbClient` and `TransactionRunner`.
+  - Repository methods that may run inside a transaction take `client: DbClient = this.db` as the last parameter.
 - **Wiring:**
   - `<module>.routes.ts` exports `buildRouter(controller)`.
   - `<module>.module.ts` creates the real instances and exports the router.
@@ -97,7 +97,7 @@ to use, the tests to read) goes in the **To-Do note**, under that piece's headin
 - **Code that must exist to compile** (methods, foundations): the marker, then `throw new Error("LEARN-TODO: <Name>");`
 - **Zod schemas:** the marker above the schema, and the shape with base types, so inferred types work everywhere. The
   rules themselves are listed in the To-Do note.
-- **User-written tests:** the marker above `it.todo("<name>")`.
+- **User-written tests:** only in `/feature-test`, which defines their format.
 - **Extend changes:** the marker at the exact spot to change. Don't add a `throw`, so existing behavior keeps working.
   Update the tests so they fail until the change is made.
 
@@ -133,27 +133,30 @@ export const registerCustomerSchema = z.object({
 export type RegisterCustomerInput = z.infer<typeof registerCustomerSchema>;
 ```
 
-A user-written test:
-
-```ts
-// LEARN-TODO (test, guided): write this test
-it.todo("throws EmailAlreadyExistsError when the email exists");
-```
-
 When a piece is finished (written by the user, or by Claude at their request), remove its `LEARN-TODO` line too.
 
-## Tests Claude writes (Vitest)
+## Approval tests (Vitest)
 
-- **Service unit tests:**
-  - Use fake repositories and a fake hasher built with `vi.fn()`, passed through the constructor.
-  - Use a fake Prisma client whose `$transaction` calls the callback with a fake transaction client.
-  - To simulate database errors, reject with `Prisma.PrismaClientKnownRequestError` and the right code (e.g. `P2002` for a unique violation).
-- **Schema tests:** `safeParse` with valid and invalid inputs, one case per rule.
-- **Route tests (Supertest):** mount `buildRouter(new Controller(fakeService))` on a small Express app with the real `errorHandler`. These test routing, validation and error responses without a database.
-- **Repository integration tests:** the user's repository pieces are the code most likely to hide bugs, because the service tests replace them with fakes. So:
-  - **If a test database is configured** (`.env.test` with `DATABASE_URL`, e.g. the `db-test` Compose service), write integration tests for every repository method in the feature, the user's pieces included: they fail until the piece is written. Each test runs inside a transaction that is rolled back, so the database stays clean. Cover the found / not found cases, the soft-delete rule, and each error translation (e.g. a duplicate email becomes `EmailAlreadyExistsError`).
-  - **If not**, say so in the Project check and propose setting it up once for the project: a Postgres test service in Docker Compose, `.env.test`, and a `test:db` script. Ask before adding it. Until then, the To-Do note gives a manual check for each untested piece.
-- **No duplicates:** never write a test the user was assigned.
+Claude writes only the approval tests. What they are is in `.claude/skills/feature-test/levels.md`, and how each kind is
+written is in `unit.md` and `integration.md` next to it. Read them before writing any test. The rest is left for
+`/feature-test`.
+
+If the project has no test database, say so in the Project check and propose setting it up once (a Postgres test
+service in Docker Compose, `.env.test` and a `test:db` script). Ask before adding it. Until then, the To-Do note gives
+a manual check for each repository piece.
+
+## Temporary copy
+
+For every mode that needs to change code without touching the user's files (`final-review`, the break check). One copy
+per mode run:
+
+```sh
+rsync -a --exclude node_modules --exclude dist --exclude .git --exclude .env ./ <scratchpad>/copy/
+ln -s "$PWD/node_modules" <scratchpad>/copy/node_modules
+```
+
+- `.env` holds real secrets and stays out; `.env.test` comes along for the database tests.
+- **Delete the copy at the end,** even when a step fails.
 
 ## Verify commands
 

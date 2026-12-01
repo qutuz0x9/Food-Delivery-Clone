@@ -53,7 +53,7 @@ If you read only this section, you can use the skill well.
 **The loop for one issue:**
 
 ```txt
-/team-lead start 8  →  /feature-build build  →  commits "Refs #8"  →  push  →  PR "Closes #8"
+/team-lead start 8  →  /feature-build <title> (#8)  →  /feature-test  →  commits "Refs #8"  →  push  →  PR "Closes #8"
         →  /team-lead review 12  →  APPROVED: merged, #8 closed
                                  →  CHANGES REQUESTED: fix, push, review again
 ```
@@ -119,11 +119,11 @@ Then run `/team-lead start <issue>`. It:
 
 - creates a branch linked to the issue (`feature/...`, `fix/...` or `chore/...`) and checks it out
 - comments on the issue: "Picked up by @you, branch `...`"
-- suggests `/feature-build build` with the issue's title and acceptance criteria
+- suggests `/feature-build <issue title> (#<issue>)`, which reads the acceptance criteria from the issue
 
 ### Step 3: Build it
 
-Build in `/feature-build` as usual. Commit with `Refs #<issue>` in the footer:
+Build in `/feature-build` as usual, then test in `/feature-test`. Commit with `Refs #<issue>` in the footer:
 
 ```txt
 feat(auth): add the authenticate middleware

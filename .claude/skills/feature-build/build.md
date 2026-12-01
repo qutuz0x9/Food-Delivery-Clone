@@ -4,17 +4,21 @@ Order: Project check → Phase 1 (Design) → wait for approval → Phase 2 (Sca
 
 ## Project check
 
-Do this silently, then summarize it in one line in the plan.
+Do this silently, then summarize it in one line in the plan. This skill lives in the project, so `CLAUDE.md` and
+`.claude/rules/` win over anything written here.
 
 1. **Read `package.json`:** the versions of Express, Prisma, Zod, Vitest and Supertest, the scripts, and the module system. Check whether `tsconfig.json` exists.
 2. **Find the module** named in the request and the closest existing feature. Mirror its structure, naming, error shape and transaction style.
-3. **New project or missing parts of the stack:** plan a "Project setup" step with the dependencies to install and the base files from the default layout in `stack.md`.
-4. **Decide what the user gets this time,** using `.learning/progress.md`:
+3. **Find the issue:** the number in the request (`#9`), or an open issue assigned to the user with this title
+   (`gh issue list --assignee @me --state open --json number,title`). Read it with `gh issue view <n>`. Keep its
+   acceptance criteria and **every question or decision it asks for**. Show them to the user in the first interview
+   message, because they are requirements, not answers. No issue, or `gh` fails → say so in one line and go on.
+4. **New project or missing parts of the stack:** plan a "Project setup" step with the dependencies to install and the base files from the default layout in `stack.md`.
+5. **Decide what the user gets this time,** using `.learning/progress.md`:
    - **Design stage:** `questions` or `draft`.
    - **Core concepts:** the stage of each one this feature uses.
    - **Foundation:** the next undone one. If the feature creates it, the user writes it. If it already exists, the user explains it back.
    - **Refresher:** if one is due, pick a graduated concept this feature can use, the one practiced longest ago.
-   - **Tests:** if test writing is on, pick 1–2 tests for the user to write.
 
 ## Phase 1: Design
 
@@ -68,15 +72,16 @@ In Errors and Edge cases, the user lists cases instead of answering numbered que
 "More cases, or `done`?" before moving on. Business logic and flow follows its own three steps (above).
 
 **Test design, after Edge cases:** when the user says `done` in Edge cases, launch the `test-designer` agent with
-phase `design`, the feature and its module, the user's answers to all 7 sections, and the vault feature folder. It
-writes `02- Test Design.md` (see `notes.md`) and returns `COVERED`, `HINTS` and a `FULL LIST`. Then:
+phase `design`, the feature and its module, the user's answers to all 7 sections, the vault feature folder and the file
+name `02- Test Design.md`. It writes that note (see `notes.md`) and returns `COVERED`, `HINTS` and a `FULL LIST`. Then:
 
 1. Add the note's row to the Overview. In chat, give the note's path, then the `COVERED` list and the `HINTS`
    exactly as the agent wrote them, with no answers added.
 2. The user may add cases once, or say `done`. The revised list is the one compared and scored. Add the new cases
    to the note's "My cases, by technique" table.
 3. Keep the `FULL LIST` out of the chat and the note until the You vs me table. Use it there, in the Edge cases
-   row's "My design" and its **Missed** verdicts, and in plan sections 8 and 9.
+   row's "My design" and its **Missed** verdicts, and in plan section 8. `/feature-test` starts from that section, so
+   every agreed case must be in it.
 
 If the agent fails, say so in one line and go on without it.
 
@@ -121,19 +126,19 @@ A **must-fix gap** is any of these:
   rules forbid
 
 Then write the plan from the agreed design, the **Design Review** note and the **Logic & Flow** note (see
-`notes.md`), and fill the **Test Design** note's "Test cases (after the design)" section from the agent's full list
-and plan section 9. Add every **Missed**, **Wrong** and must-fix item of the You vs me table to the **Design Checklist** (create it on the first round).
+`notes.md`), and fill the **Test Design** note's "All cases (after the design)" section from the agent's full list
+and plan section 8. Add every **Missed**, **Wrong** and must-fix item of the You vs me table to the **Design Checklist** (create it on the first round).
 
 ### Design stage `draft`
 
 1. Create `.learning/plans/<feature-slug>.md` with the plan template headings and a one-line hint under each. The user fills in sections 1–3 and 5–8.
 2. Tell the user to fill it in and say `ready`. Stop.
 3. **Design review:** for each section, list what's good and the issues as **Must fix / Should fix**. Write the issues as questions, not answers. Rate the round (same scale as above).
-   For section 8, first launch the `test-designer` agent with phase `design`, the plan path and the vault feature
-   folder. It writes the Test Design note. Its hints are the section 8 issues, and its full list stays hidden, as
+   For section 8, first launch the `test-designer` agent with phase `design`, the plan path, the vault feature
+   folder and the file name `02- Test Design.md`. It writes the Test Design note. Its hints are the section 8 issues, and its full list stays hidden, as
    in the `questions` stage.
 4. The user revises until there are no Must-fix issues. Then Claude writes sections 4, 9, 10 and 11, finalizes the
-   plan, and fills the Test Design note's "Test cases (after the design)" section.
+   plan, and fills the Test Design note's "All cases (after the design)" section.
 5. Write the **Design Review** note (see `notes.md`), with the user's plan sections as "My answers", and the **Logic
    & Flow** note from the finalized plan. Add the round's Must-fix issues to the **Design Checklist**.
 
@@ -145,10 +150,13 @@ Write the plan to `.learning/plans/<feature-slug>.md` and show it in chat.
 # Plan: <Feature>
 
 Notes: <vault feature folder, see notes.md>
-Branch: feature/<feature-slug>
+Issue: <#n and title, or none>
+Branch: <the current branch; on `main`: not created yet>
+Go: <go-me, go-me (pieces) or go-auto; added after the choice>
 
 ## 1. Goal and assumptions
 What the feature does, and the assumptions.
+From the issue: the acceptance criteria, and each decision it asks for with what we decided.
 Project: <TS or JS, Express version, existing feature mirrored>. New dependencies: <list or none>.
 
 ## 2. Endpoint contract
@@ -170,7 +178,9 @@ Show where each error is thrown and where it becomes a response.
 Table: File | Layer | Who writes (Claude / You) | Purpose
 
 ## 5. Data model
-Prisma model: fields, types, required/optional, @unique, @default, relations, indexes. Migration name.
+Tables and fields the feature reads and writes, with the constraints that matter. **Contract change:** none, or the
+proposed change (fields, types, constraints, indexes, migration name). The contract is the source of truth: something it
+doesn't model is proposed and agreed here, never added later.
 
 ## 6. Validation rules
 Table: Field | Rules | Where (Zod schema vs service)
@@ -182,12 +192,13 @@ Table: Field | Rules | Where (Zod schema vs service)
 
 ## 8. Edge cases and security
 
-## 9. Tests
-Table: Test (describe › it) | What it checks | Covers | Written by (Claude / You)
+## 9. Approval tests
+Table: Test (describe › it) | What it checks | Covers | Kind (success / key failure)
+Claude writes them. The other cases of sections 2 and 8 are left for `/feature-test map`.
 
 ## 10. Your part
-Table, in the recommended order (usually repository → Zod rules → service → tests):
-Piece | Kind (core / foundation / refresher / test) | Stage | One line on what it must do
+Table, in the recommended order (usually repository → Zod rules → service):
+Piece | Kind (core / foundation / refresher) | Stage | One line on what it must do
 Then the foundation of this feature: written, or explain-back (with the 3 questions to answer at review).
 Design rating for this round, and the user's design stage.
 
@@ -197,39 +208,51 @@ Design rating for this round, and the user's design stage.
 
 Give the paths of the Design Review and Logic & Flow notes in one line each.
 
-End with: **Reply `go` to create the files, or tell me what to change.**
+End with the choice from `go.md`: **Reply `go-me` to write your pieces, `go-me <pieces>` to write only some of them,
+`go-auto` to let me write everything, or tell me what to change.**
 
 **Stop here.** Do not create code files or install anything until the user approves.
 
-## Phase 2: Scaffold (after `go`)
+## Phase 2: Scaffold (after `go-me` or `go-auto`)
 
-**First, the branch.** Before writing or installing anything, put the feature on its own branch, so `main` never
-holds unfinished work:
+The steps below are for `go-me`. For every piece the user didn't keep, follow "What Claude does for an auto piece or
+test" in `go.md`: no `LEARN-TODO`, nothing expected to fail, and your own review before the report.
+
+**First, the branch.** Only the user and `team-lead` create branches. Before writing or installing anything, check that
+the work isn't on `main`:
 
 - Run `git status` and `git branch --show-current`. If there are uncommitted changes that don't belong to this
   feature, stop and ask what to do with them.
-- Create the branch from the current branch (normally `main`): `git switch -c feature/<feature-slug>` (extend mode:
-  `enhance/<change-slug>`). The plan and progress files written in Phase 1 move with it, since they're uncommitted.
-- If the branch already exists (a feature resumed later), switch to it instead.
-- Say the branch name in one line, and add it to the Build Log. Never commit, push or merge without asking.
+- **On `main`:** stop. Give the user the two ways, then wait until `git branch --show-current` shows another branch:
+  `/team-lead start <issue>`, or `git switch -c feature/<feature-slug>` (extend mode: `enhance/<change-slug>`). If the
+  feature's branch already exists (a feature resumed later), give `git switch <branch>` instead.
+- **On another branch:** use it, whatever its name. If it clearly belongs to other work, ask first.
+- Put the branch name in the plan's `Branch:` line and in the Build Log, and say it in one line. Never commit, push or
+  merge without asking.
 
 1. **Project setup** (if planned): install the dependencies and create the base files.
-2. **Prisma:** add the model.
-   - If `DATABASE_URL` is set and reachable, run `npx prisma migrate dev --name <name>`.
-   - Otherwise run `npx prisma generate` and give the user the migrate command.
-   - Exception: if the Prisma model is this feature's **written** foundation, leave the model to the user and only generate after they write it.
+2. **Contract** (only when plan section 5 has a contract change the user agreed to). Prisma 8, so follow the `prisma-8`
+   skill, never `prisma migrate dev` or `prisma generate`:
+   - Edit `src/prisma/contract.prisma`, then `npm run contract:emit`.
+   - `npm run migration:plan -- <name>`. Show the planned migration and **ask before applying it**.
+   - `npm run db:migrate`, and `npm run test:db:migrate` when `db-test` is up.
+   - Exception: if the data model is this feature's **written** foundation, leave the contract to the user, and emit and
+     plan only after they write it.
 3. **Claude-owned files:** write them completely, following `stack.md`.
+   - **The API spec, in the same change:** when the route, a response or an error code is missing or different in
+     `docs/api/`, update it (`.claude/rules/open-api-rules.md`; `/openapi-generator` for a missing domain), update
+     `docs/requirements/APIs-Endpoints.md`, and run `npm run lint:api`. The agreed plan section 2 is what it must say.
 4. **User-owned pieces:** create them in the `LEARN-TODO` format for their kind and stage (see `stack.md`):
    - core concepts
    - the refresher
    - a **written** foundation (guided)
-   - the user's tests
-5. **Tests:** write all the other tests from plan section 9.
-6. **Verify:** run the type check and the tests (see `stack.md`).
+5. **Tests:** write the approval tests from plan section 9, following `levels.md`, `unit.md` and `integration.md` in
+   `../feature-test/`, and no others.
+6. **Verify:** run the type check, lint, `npm run lint:api` (when the spec changed) and the tests (see `stack.md`).
    - Tests that cover user pieces should fail.
    - Tests of Claude-only code should pass.
-   - The user's `it.todo` tests show as todo.
-7. **Progress:** update `.learning/progress.md`. Add the feature as `in progress` and record the design rating. Follow `progress-rules.md`.
+7. **Progress:** update `.learning/progress.md`. Add the feature as `in progress` with its `go` choice, and record the
+   design rating. Follow `progress-rules.md`, and keep the file's own layout.
 8. **Notes:** write the **Build Log** and the **To-Do** notes (see `notes.md`), from the real files and the real
    results of step 6. Update the **Logic & Flow** note's "Where each rule lives" section with the real file and
    method names.
@@ -240,5 +263,7 @@ holds unfinished work:
      (the full checklist is in the To-Do note)
    - if there is an **explain-back** foundation: the file to read, and the 3 questions they will answer at review
    - the commands to run the tests and the type check
-   - "When you finish, run `/feature-build review`."
+   - "When you finish, run `/feature-build review`. After it's approved, `/feature-test map`."
+   - with auto pieces: the files to read, in order, the 3 own-it questions, and "answer them here, or run
+     `/feature-build review`"
    - if the last solo session was more than 14 days ago, one line suggesting `/feature-build solo`
