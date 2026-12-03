@@ -37,22 +37,24 @@ skill for the next new feature. Wait for the answer.
 
 For an `extend` feature, ask only about the change, and about old behavior the change could break.
 
-Ask for the cases first, in one message: `Cases (before the map)`.
+Ask for the cases first, in `00- Questions.md` (`../feature-build/notes.md`) as `## Tests - Cases`. Create the note
+if the feature has none.
 
-- The user lists every case they can think of, one per line, from memory, with the expected result. Give the same four
-  thinking prompts as `feature-build/build.md`, Edge cases. Don't show plan section 8 yet.
+- The user lists every case they can think of, one per line, from memory, with the expected result, then types
+  `answered`. Give the same four thinking prompts as `feature-build/build.md`, Edge cases. Don't show plan section 8
+  yet.
 - Then launch the `test-designer` agent with phase `design`, the plan path, the user's list, the vault feature folder
   and the note's file name (`NN- Test Design.md`, the folder's next free number).
-- Show its `COVERED` and `HINTS`. The user adds cases once, or says `done`. Keep the `FULL LIST` hidden until
-  then.
+- Put its `HINTS` under the user's list as a `> [!tip] Hints` callout; in chat, say how many cases it covers. The
+  user adds cases once under `**My revision:**`, or says `done`. Keep the `FULL LIST` hidden until then.
 - The case list is then the plan's cases, the user's cases and the agent's list, without duplicates. Show the cases only,
   never the levels or expected results the agent gave. Add the new ones to plan section 8, and fill the note's "All
   cases" section.
 
 ### Map questions
 
-One message, `Test map`. Show the open cases as a numbered list and the level table of `levels.md` ("The three
-levels"), then ask:
+In `00- Questions.md`, as `## Tests - Map`: the open cases as a numbered list and the level table of `levels.md`
+("The three levels"), then these questions, one `###` each. In chat, one line says the round is waiting:
 
 1. For each case: `unit`, `integration`, `e2e` or `none`? A few words of reason each.
 2. Which levels does this feature need, and which ones not? Why?
@@ -60,9 +62,11 @@ levels"), then ask:
 
 ### Hints and You vs me
 
-At most 3 hints, as short statements that point at where to look, never at the answer. The user may revise once, or say
-`done`. Then compare: # | case | my level | Claude's level | verdict | why. The verdicts are the ones in
-`feature-build/build.md`. Agree on the map.
+At most 3 hints, as short statements that point at where to look, never at the answer, in a `> [!tip] Hints` callout
+under the answers. The user may revise once under `**My revision:**`, or say `done`. Then compare, with the verdicts of
+`feature-build/build.md`: a callout under each answer in `00- Questions.md` (for question 1, one line per case whose
+level differs), with a `Why` link to the Test Map note. In chat: the cases you moved, one line each. Agree on the
+map.
 
 - **E2E** is needed only when the feature completes a journey that matters to the business. Otherwise it is
   `not needed (step of <journey>)`. Every feature that is a step updates the **Journeys** table in
@@ -118,13 +122,14 @@ review → close (`review.md`).
 
 ### Questions
 
-The questions are in the level's file. **Two messages:** part 1, then part 2 with the test list. In chat,
-number them 1–3 and 4–5, and ask for answers with the same numbers.
+The questions are in the level's file. They go in `00- Questions.md` in **two rounds**: `## <Level> tests - Part 1`
+(questions 1–3), then `## <Level> tests - Part 2` (questions 4–5 and the test list), one `###` per question. The user
+answers in the file and types `answered`; the chat only says which round is waiting.
 
-- Start with one line: about 10 minutes, short answers are fine, "I don't know" is a fine answer, `skip` leaves a
-  question empty, `back` changes an earlier answer.
-- Each message starts with `<Level> tests: part <n>/2`, shows the level's open cases, and doesn't judge any answer.
-- The second message also asks for the **test list**, at most the limit in `SKILL.md`, in the order the user wants to
+- The first round's chat line adds: about 10 minutes, short answers are fine, "I don't know" is a fine answer, `skip`
+  leaves a question empty, `back` means an earlier answer changed.
+- Each round shows the level's open cases under its `##`, and nothing judges an answer before the comparison.
+- The second round also asks for the **test list**, at most the limit in `SKILL.md`, in the order the user wants to
   write them: the name, as `it("...")`, and the line of code that, if deleted, must make it fail.
 
 ### Level hints
@@ -136,11 +141,14 @@ of thing is missing. It never gives the answer, and it is never a question.
 - Good: `[Assert] Two of your failure cases check the error and nothing else.`
 - Bad (gives the answer): `Use a deleted row for C4.`
 
-The user may revise once, or say `done`. The revised answers are the ones compared.
+They go in a `> [!tip] Hints` callout under the answers they are about. The user may revise once under
+`**My revision:**`, or say `done`. The revised answers are the ones compared.
 
 ### Level You vs me
 
-One row per question, and one per test in the list: topic | my answer | Claude's answer | verdict | why.
+Judge every answer, and every test in the list, with a callout under it in `00- Questions.md`
+(`../feature-build/notes.md`, "Verdicts"). A `warning` or `failure` links to its explanation in the level note's
+`## What I got wrong, explained`. In chat: the rating, the must-fix gaps one line each, and the two paths.
 
 A **must-fix gap** is any of these:
 

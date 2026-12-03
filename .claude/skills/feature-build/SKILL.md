@@ -121,6 +121,12 @@ Levels 1–2 still count as independent work. Level 3 or 4 makes it *assisted*.
 
 ## Rules while the user works
 
+- **Questions go in the vault, answers too.** Every question the user answers for a feature (design, explain-back,
+  own-it, think before you code, review questions, and the `/feature-test` rounds) goes in the feature's
+  `00- Questions.md` (`notes.md`). The chat only says, in one line, which round is waiting; the user answers in the
+  file and types `answered`. After the round is compared, each answer gets a `success`, `warning` or `failure`
+  callout, and the long explanations live in the Design Review or review note, linked from the callout. Questions
+  outside a feature (a drill, a solo session) stay in the chat.
 - **Never create a branch, in any mode.** Only the user and `team-lead` do. Use the current branch; when a mode needs
   another one, give the user the command and wait.
 - **Never write code inside a `LEARN-TODO` block** (methods, schema rules, foundations, user tests, extend changes). There is one exception: the user says "write it for me". Then do it, and count it as *skipped*. `final-review` shows full solutions in its note, but still never writes them into the user's files.

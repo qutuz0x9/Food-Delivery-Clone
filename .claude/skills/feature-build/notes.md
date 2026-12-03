@@ -10,6 +10,7 @@ them, with `00- Overview.md` as the hub:
 | Note | Written when |
 | --- | --- |
 | `00- Overview.md` | Phase 1, together with the Database Diagram; **updated after every step below** |
+| `00- Questions.md` | Phase 1, before the first design question; **every step that asks the user something adds a section** (see below) |
 | `01- Database Diagram.md` | Phase 1: before the first design question (extend: before the impact analysis) |
 | `02- Test Design.md` | Phase 1: by the `test-designer` agent, right after the Edge cases section; its All cases section after the plan |
 | `03- Design Review (You vs Me).md` | Phase 1: after the You vs me table, the rating and the plan, before "Reply `go`" |
@@ -18,7 +19,6 @@ them, with `00- Overview.md` as the hub:
 | `06- To-Do.md` | Phase 2: right after the Build Log |
 | `NN- (Review) <headline>.md` (07, 08, ...) | every `/feature-build review` of this feature, one note per review |
 | `NN- (Review) Piece Reviews.md` | the first `/feature-build review <piece>`; every later piece review is appended (see `review.md`) |
-| `NN- (Review) Own It.md` | the own-it check of auto pieces (`go.md`) |
 | `NN- Test Map`, `NN- Unit Tests`, `NN- Integration Tests`, `NN- E2E Tests` | `/feature-test`; their format is in `../feature-test/notes.md` |
 | `NN- (Final Review) <Feature>.md` | `/feature-build final-review`; its format is in `final-review.md` |
 | `NN- (Git Review) PR <n>.md` | `/feature-build git-review`, after the merge; its format is in `git-review.md` |
@@ -32,6 +32,103 @@ were written with.
 Three notes live **outside** the feature folders, shared by all features:
 `04- Projects/<project>/03- Development/Features/00- Design Checklist.md` (see "Design Checklist" below),
 and next to it `00- Git Checklist.md` (see `git-review.md`) and `00- Test Checklist.md` (see `../feature-test/notes.md`).
+
+## 00- Questions.md
+
+`type/study-guide`. **Every question the user answers for this feature lives here**, so they can answer with space,
+come back to an answer, and see the verdict under it later. The terminal only says where the new questions are.
+Older feature folders, from before 2026-12-03, have no Questions note; leave them as they are.
+
+### What goes in it
+
+One `##` per question round, appended at the bottom in the order they happen:
+
+| Round | `##` heading | Added by |
+| --- | --- | --- |
+| Design interview | `## Design 1 - Endpoint` ... `## Design 7 - Edge cases and security` (stage `draft`: none, the plan is the answer) | `build.md` |
+| Think before you code | `## Think before you code` | `build.md`, with the plan |
+| Explain-back of a foundation | `## Explain-back - <foundation>` | `build.md`, at the scaffold |
+| Own-it check of auto code | `## Own it` (`## Own it - <level> tests` for a test level) | `go.md` |
+| Review questions | `## Check your understanding - <piece>`, `## SQL check - <piece>` | `review.md` |
+| Test map and level questions | `## Tests - Map`, `## Unit tests - Part 1`, `## Unit tests - Part 2`, ... | `../feature-test/plan.md` |
+| The "why" question of a closed level | `## Unit tests - Why` (or the level's name) | `../feature-test/review.md` |
+
+Questions outside a feature (a drill, a solo session, progress mode) stay in the chat.
+
+### Shape
+
+Sections, in order:
+
+1. A `>[!Note]` callout: one line on how to use it ("answer under each **My answer:**, then type `answered` in the
+   terminal; `I don't know` and `skip` are fine answers"), and links to the Overview and the Design Review once it
+   exists.
+2. `# <Feature>: Questions`
+3. The rounds, each like this:
+
+```markdown
+## Design 1 - Endpoint
+
+### 1. Method
+
+Which HTTP method, and why that one?
+
+**My answer:**
+
+PATCH, because only some fields change.
+
+## Design 3 - Errors
+
+List every error case, one per line, with its status code and error code.
+
+**My answer:**
+
+- Body is empty → 400 VALIDATION_ERROR
+```
+
+- A round with numbered questions has one `###` per question (`### 1. Method`), each followed by `**My answer:**` and
+  an empty line. A round that asks for a list (Errors, Edge cases, a test list) or a story (the business flow) has the
+  instruction under the `##` and one `**My answer:**`.
+- **The user's answer is everything between `**My answer:**` and the next heading or callout.** Never edit it, not even
+  a typo.
+- **Hints** go right under the answer they are about, as `> [!tip] Hints`, one numbered line each. A revision goes
+  under them as `**My revision:**`, and the revision is the one judged.
+- **A follow-up** for an unclear or missing answer goes under that answer as `> [!question] <one short question>`, and
+  the user writes under it.
+- **Headings never contain `#`, `|`, `^`, `[`, `]` or `:`**, because other notes link to them (`[[...#Design 3 -
+  Errors]]`). Use ` - ` instead of a colon.
+
+### Verdicts
+
+**Only after the round's comparison** (the design's You vs me, a review, an own-it check), never while the user is
+still answering. Under each answer, one callout:
+
+```markdown
+> [!success] ✅ Match
+> `PATCH`: only the fields sent change.
+
+> [!warning] 🟡 Different, risky
+> The status is right, but the code is missing: `EMAIL_ALREADY_EXISTS` / `VALUE_ALREADY_IN_USE`.
+> [[<feature folder path>/03- Design Review (You vs Me)#Errors 4 - Conflict|Why]]
+
+> [!failure] 🔴 Missed (must-fix)
+> No 404 when the profile is missing.
+> [[<feature folder path>/03- Design Review (You vs Me)#Errors 6 - Profile missing|Why]]
+```
+
+| Callout | Verdicts |
+| --- | --- |
+| `[!success]` | Match, Different (valid), right |
+| `[!warning]` | Different (risky), half |
+| `[!failure]` | Missed, Wrong, wrong |
+
+- **The title** is the verdict, plus `(must-fix)` for a must-fix gap.
+- **The body** is one or two lines: the right answer, short enough to read in a second.
+- **A `warning` or `failure` ends with a `Why` link** to its section in the note that explains it (the Design Review,
+  the level note, the review note). A `success` has no link.
+- **Things the user missed** get their own `###` at the end of the round they belong to, named
+  `### <item> (missed)`, with `**My answer:** —` and a `failure` callout.
+- **A round with no comparison** (Think before you code, Check your understanding): add the verdicts when the next
+  review reads the answers. An empty answer gets none.
 
 ## 00- Overview.md
 
@@ -152,58 +249,38 @@ The agent's full list of missed cases never goes in this note before the You vs 
 
 ## 03- Design Review (You vs Me).md
 
-`type/comparison`. Sections, in order:
+`type/comparison`. **Short, and only about the mistakes.** The user's answers and the verdict on each one are in
+`00- Questions.md`. This note never quotes them: it explains each answer that wasn't right, and the `Why` links of the
+Questions note land here. Sections, in order:
 
 1. A `>[!Note]` callout: the date, the feature, the mode (build or extend) and design stage, the plan's path in the
-   repo, and a link to the Build Log once it exists.
+   repo, links to `00- Questions` and to the Build Log once it exists.
 2. `# (Review) <Feature>: My Design vs Claude's`
-3. A `>[!Summary]` callout: the total score and the rating, the biggest gaps in a few words, the strengths, the
+3. A `>[!Summary]` callout: the total score and the rating, the must-fix gaps in a few words, the strengths, the
    biggest lesson.
-4. `## My answers`: every answer the user gave, each one checked right under it. The user already knows their own
-   answers, so the check is what they read this note for: never list an answer without it.
-   - Stage `questions`: one `###` per interview section, and one `####` per numbered answer or listed case.
-   - Stage `draft`: one `###` per plan section (1–3 and 5–8), and one `####` per decision in it.
-   - Extend: one `###` per part of the impact list (files and layers, migration, API contract, tests, risks), and one
-     `####` per item.
-   - Every `####` has this shape, so the user can move fast on the Notes and read a Full Explain only when they need
-     it:
-
-     ```markdown
-     #### 2. Route: 🔴 Wrong
-
-     | My answer | Claude |
-     | --- | --- |
-     | `/api/v1/auth/login` | `/api/v1/auth/login/customer`<br><br>**Note:** the project's routes name the actor. |
-
-     **Full Explain:** The project's convention is `/auth/<action>/<actor>`, and the spec already uses it. ...
-     ```
-
-   - **Heading:** the item's name, then its verdict: `✅ Match`, `✅ Different, valid`, `🟡 Different, risky`,
-     `🔴 Missed` or `🔴 Wrong`, from `build.md`. Add `(must-fix)` when the item is a must-fix gap.
-   - **Table:** two columns and one row, and nothing else. "My answer" quotes the user's words exactly. "Claude" gives
-     Claude's answer, then the Note. A cell can't hold a code fence, so break lines with `<br>` and escape a pipe as
-     `\|`.
-   - **Note:** one short sentence on why Claude's answer is what it is. It must make sense without the Full Explain.
-   - **Full Explain:** never empty, even for a match, and it must add to the Note, not repeat it: the full reason, what
-     goes wrong otherwise, and the right way to think about it.
-   - **A must-fix item** also shows a concrete failure from this feature in its Full Explain (a request sequence, a bad
-     row, an attack). A small table or a `txt` timeline helps.
-   - **Things the user missed** get their own `####` at the end of the section they belong to, in the same shape, with
-     `—` as "My answer".
-5. `## Score`: a table with one row per `###` of "My answers": section | me | Claude. No other columns.
-   - Each `####` is worth 1 point. **Match** and **Different, valid** score 1, **Different, risky** ½, **Missed** and
-     **Wrong** 0. Claude's column is the number of items in the section.
+4. `## Score`: a table with one row per round of the Questions note (stage `draft`: per plan section 1–3 and 5–8;
+   extend: per part of the impact list): section | me | Claude. No other columns.
+   - Every judged item is worth 1 point. **Match** and **Different, valid** score 1, **Different, risky** ½, **Missed**
+     and **Wrong** 0. Claude's column is the number of items in the section, missed ones included.
    - Under the table, the total on its own line: `**Total: 17 / 24**`.
    - Then one line with the rating, what it means and the design stage:
      **Rating:** Needs work (3 must-fix gaps; Strong means none) · **Design stage:** `questions` (Strong rounds: 0).
      The rating still decides the design stage, not the score.
+5. `## What I got wrong, explained`: one `###` per item judged **Different, risky**, **Missed** or **Wrong**, in the
+   order of the Questions note. Matches get no section: their one-line callout is enough.
+   - **Heading:** `<Section> <n> - <item>` (e.g. `### Errors 6 - Profile missing`), with no `#`, `|`, `^`, `[`, `]`
+     or `:`, because the `Why` link points at it. Under it, one line with the verdict (`🔴 Missed (must-fix)`) and a
+     link back to the answer in `00- Questions`.
+   - **Claude's answer:** one or two lines.
+   - **Full Explain:** the full reason, what goes wrong otherwise, and the right way to think about it.
+   - **A must-fix item** also shows a concrete failure from this feature (a request sequence, a bad row, an attack). A
+     small table or a `txt` timeline helps.
 6. `## What I did well`: the real strengths, the same ones you gave in chat.
-7. `## More edge cases and security`: Claude's cases that aren't already under "My answers", each with why it matters.
-   They are extra learning and aren't scored. Leave the section out when nothing is left.
-8. `## Think before you code`: plan section 11, as questions without answers.
+7. `## More edge cases and security`: Claude's cases that aren't already judged in the Questions note, each with why it
+   matters. They are extra learning and aren't scored. Leave the section out when nothing is left.
 
-If the user changes the design after the table and before `go`, update the note to the agreed design before you
-scaffold.
+If the user changes the design after the comparison and before `go`, update this note and the verdicts to the agreed
+design before you scaffold.
 
 ## 04- Logic & Flow.md
 
@@ -343,8 +420,10 @@ root and the user can go back over their mistakes feature by feature.
   5. `## Investigation`: one `###` per failure or problem, quoting the failure message, the test's expectation and
      the user's code (real excerpts), explaining what happens at runtime, and ending with a hint as a question.
   6. `## Root cause`: a table of problem | cause | `file:line`.
-  7. `## Review`: the review format from `review.md`: Tests, Good, Must fix, Should fix, Nice to have, Verdict,
-     Check your understanding, SQL check. Hints and questions only; never corrected code.
+  7. `## Review`: the review format from `review.md`: Tests, Good, Must fix, Should fix, Nice to have, Verdict. Hints
+     only; never corrected code. The review's questions (Check your understanding, SQL check, the explain-back) go in
+     `00- Questions.md`; this note links to them, and explains a wrong answer under `## Answers explained` (one `###`
+     per answer judged `warning` or `failure`, the target of its `Why` link).
   8. `## How to verify after the fixes`: the commands, with the goal for each.
   9. `## Key Takeaways`: 3–5 lessons the user can reuse in the next feature.
 - In chat, give the note's path and a short summary (verdict, the 2–4 main causes, the goal). Don't paste the note.

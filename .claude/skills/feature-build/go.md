@@ -51,27 +51,30 @@ was.
 - **Build Log:** "The code worth reading" covers every auto piece (as many `###` as there are pieces, at most 10 lines
   of code each), because this is where the user learns it.
 - **To-Do:** only the pieces the user kept. With `go-auto`, it is short: `## Before you start`, `## Read, in this order`
-  (each file and method, and what to look for, as a checkbox), `## Own it` (the 3 questions) and `## Finish`.
+  (each file and method, and what to look for, as a checkbox), `## Own it` (a link to the round in `00- Questions.md`)
+  and `## Finish`.
 - **Test level note:** "My tests, in order" lists only the tests the user kept. With `go-auto`, it becomes
-  `## Read, in this order`, then `## Own it`.
+  `## Read, in this order`, then `## Own it` (a link to the round in `00- Questions.md`).
 
 ## Own-it check
 
 About 10 minutes. It keeps code the user can't explain out of the project. Run by `/feature-build review` (auto pieces)
 and `/feature-test review` (auto tests), or when the user simply answers.
 
-1. **Three "why" questions** about the auto code of this feature or level, all in one message, written right after
-   the code:
+1. **Three "why" questions** about the auto code of this feature or level, written right after the code, in
+   `00- Questions.md` as `## Own it` (`## Own it - <level> tests` for a test level), one `###` each:
    - a decision: why is it here, or in this order?
    - a failure: what goes wrong at runtime if this line is deleted?
    - a trade-off: what is another way, and why not that one?
-2. **The user answers from memory** after reading. "I don't know" is an answer. Don't give the answers before that.
-3. **Judge each one** `right`, `half` or `wrong`. Explain what was missing in 2–4 lines, with the line of code that
-   shows it. The hint ladder isn't needed here.
+2. **The user answers from memory** after reading, in the file, and types `answered`. "I don't know" is an answer.
+   Don't give the answers before that.
+3. **Judge each one** `right`, `half` or `wrong` with a callout under the answer (`success`, `warning`, `failure`;
+   `notes.md`). The callout gives the right answer in 1–2 lines, with the line of code that shows it. The hint ladder
+   isn't needed here.
 4. **Answers are required, right answers are not.** A missing answer keeps the feature or level open. With 2 or 3
    `wrong`, offer one second round with new questions; the result of the last round counts.
-5. **Record:** `own-it 2/3` (a `half` counts as ½) in the Features row and the Log. Write the questions, the answers and
-   the corrections in `NN- (Review) Own It.md` (feature), or in the level note's `## Own it` section.
+5. **Record:** `own-it 2/3` (a `half` counts as ½) in the Features row and the Log. The questions, the answers and
+   the verdicts stay in `00- Questions.md`; a second round is a new `##` under the first.
 
 ## How auto counts
 

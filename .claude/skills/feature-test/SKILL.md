@@ -108,6 +108,7 @@ These rules live in `.claude/skills/feature-build/`. Follow them there, don't co
 | Stages, counting, concept names, recurring mistakes, when a feature is `done` | `progress-rules.md` |
 | The vault, the feature folder, the note format | `notes.md` ("Where", "Format") |
 | Code comments: almost none, and none in tests | `stack.md` |
+| Every question round goes in `00- Questions.md`, verdicts as callouts under the answers | `SKILL.md` ("Rules while the user works"), `notes.md` ("00- Questions.md") |
 
 ## Rules
 

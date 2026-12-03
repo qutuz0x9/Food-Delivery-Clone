@@ -24,20 +24,21 @@ Do this silently, then summarize it in one line in the plan. This skill lives in
 
 If the feature request is too vague to design (for example, it's unclear what the feature does), ask up to 3 short questions first. Do not ask design questions here. Design is the user's job, below.
 
-Before the first design question, create the feature folder with its **Overview** hub and the **Database Diagram** note (see `notes.md`), so the user can see the tables while answering. Update the Overview after every later note.
+Before the first design question, create the feature folder with its **Overview** hub, the **Database Diagram** note and the **Questions** note (see `notes.md`), so the user can see the tables while answering and has room to answer. Update the Overview after every later note.
 
 If the vault has a **Design Checklist** (`03- Development/Features/00- Design Checklist.md`, see `notes.md`), give its path in the first interview message and suggest rereading it first. It lists the user's own past misses, so it's their learning, not a hint for this feature.
 
 ### Design stage `questions`
 
-Interview the user one section at a time: all the questions of a section go in one message, and the user answers them together. Start with one line: it takes about 10 minutes, short answers are fine, "I don't know" is a fine answer, `skip` leaves a question empty, and `back` changes an earlier section.
+Interview the user one section at a time, **in `00- Questions.md`** (see `notes.md`): append the section's questions as `## Design <n> - <Section>`, and the user answers them all there, then types `answered`. Start the first message with one line: it takes about 10 minutes, short answers are fine, "I don't know" is a fine answer, `skip` leaves a question empty, and `back` means they changed an earlier section (read it again).
 
 Go through these 7 sections in order. Adapt the questions to the feature: drop the ones that don't apply, and add one when the feature needs it (for example, "Should register also log the user in?").
 
 1. **Endpoint:** method → route → request body → success status → response body
 2. **Business logic and flow:** no numbered questions here; the user prefers this. It works in three steps:
    1. **The user tells the flow in their own words,** from "the client sends the request" to "the client gets the
-      response", in one go. Ask for it in one line, and name what a full flow usually covers so they can include it:
+      response", in one go, under one `**My answer:**`. Ask for it in one line, and name what a full flow usually
+      covers so they can include it:
       who is affected, the rules and where they come from, what is read, checked, decided and written, what happens
       on each side of a check, which rows change state, and anything after the response. Point to
       `.claude/rules/domain-rules.md` (or the project's rules file) and the contract as places to look.
@@ -45,11 +46,13 @@ Go through these 7 sections in order. Adapt the questions to the feature: drop t
       statement that points at **where** to look or **what kind** of thing is missing, never at the fix. For example:
       "The Accounts section of `domain-rules.md` has a rule about presenting a token; compare your flow with it."
       or "Your flow has checks but doesn't say what happens when one fails." or "One column you set is read by
-      another feature." At most 5 hints, the most important first. No verdicts here; they go in the You vs me table.
-   3. **The user may revise the flow once** (or say `done`). The revised flow is the one compared and scored.
+      another feature." At most 5 hints, the most important first, as a `> [!tip] Hints` callout under the flow. No
+      verdicts here; they come after all 7 sections.
+   3. **The user may revise the flow once** under `**My revision:**` (or say `done`). The revised flow is the one
+      compared and scored.
 
-   In the Design Review note, this section gets one `####` per step or rule of the final flow, plus one per item the
-   user missed.
+   At the comparison, this section gets one judged item per step or rule of the final flow, plus one per item the user
+   missed.
 3. **Errors:** every error case the user can think of, one per line, each with its status code
 4. **Data:** tables → fields and types → values the app must generate → constraints (required, unique, length) → indexes
 5. **Validation:** rules for each field → which rules go in the Zod schema and which in the service
@@ -61,45 +64,42 @@ Go through these 7 sections in order. Adapt the questions to the feature: drop t
    - *what would an attacker try?*
    - *data that already exists, or was deleted?*
 
-Each message:
+Each section:
 
-- Starts with `Phase 1: Your Design · <Section> (<n>/7)`.
-- Lists the section's questions as a numbered list, in the order above, then stops and waits for the answers. Ask the user to answer with the same numbers (`1. POST`, `2. ...`).
-- May point to where to look (for example, "read `src/prisma/contract.prisma`"), but never hints at the answer.
-- Does not judge the answers. Keep all feedback for the You vs me table. If an answer is unclear or a number is missing, ask about only those numbers in one short follow-up.
+- **In the file:** one `###` per question, in the order above, each with `**My answer:**` (see `notes.md`). Under the
+  `##`, it may point to where to look (for example, "read `src/prisma/contract.prisma`"), but never hints at the
+  answer.
+- **In chat, one or two lines only:** `Phase 1: Your Design · <Section> (<n>/7) is in 00- Questions.md. Answer under
+  each question, then type answered.` The first message also gives the paths of the Questions note, the Database
+  Diagram and the Design Checklist.
+- **When the user types `answered`,** read the section from the file. Don't judge it: all feedback waits for the
+  comparison. If an answer is empty, unclear or missing, add a `> [!question]` under only those answers and say in chat
+  which numbers to look at. `skip` and "I don't know" are answers.
 
-In Errors and Edge cases, the user lists cases instead of answering numbered questions. After their list, ask once
-"More cases, or `done`?" before moving on. Business logic and flow follows its own three steps (above).
+In Errors and Edge cases, the user lists cases instead of answering numbered questions. After their list, ask once in
+chat "More cases, or `done`?"; new cases go under the same answer. Business logic and flow follows its own three steps
+(above).
 
 **Test design, after Edge cases:** when the user says `done` in Edge cases, launch the `test-designer` agent with
 phase `design`, the feature and its module, the user's answers to all 7 sections, the vault feature folder and the file
 name `02- Test Design.md`. It writes that note (see `notes.md`) and returns `COVERED`, `HINTS` and a `FULL LIST`. Then:
 
-1. Add the note's row to the Overview. In chat, give the note's path, then the `COVERED` list and the `HINTS`
-   exactly as the agent wrote them, with no answers added.
-2. The user may add cases once, or say `done`. The revised list is the one compared and scored. Add the new cases
-   to the note's "My cases, by technique" table.
-3. Keep the `FULL LIST` out of the chat and the note until the You vs me table. Use it there, in the Edge cases
-   row's "My design" and its **Missed** verdicts, and in plan section 8. `/feature-test` starts from that section, so
-   every agreed case must be in it.
+1. Add the note's row to the Overview. Put the `HINTS` exactly as the agent wrote them under the Edge cases answer in
+   `00- Questions.md`, as a `> [!tip] Hints` callout, with no answers added. In chat: the Test Design note's path, how
+   many of the user's cases it covers, and "the hints are under your Edge cases answer".
+2. The user may add cases once under `**My revision:**`, or say `done`. The revised list is the one compared and
+   scored. Add the new cases to the note's "My cases, by technique" table.
+3. Keep the `FULL LIST` out of the chat and the notes until the comparison. Use it there, for the Edge cases
+   **Missed** items, and in plan section 8. `/feature-test` starts from that section, so every agreed case must be in
+   it.
 
 If the agent fails, say so in one line and go on without it.
 
-When a section is finished, show it filled in, then ask all the questions of the next section in the same message:
+When a section is finished, append the next one to the file and say so in one line. Don't repeat the answers in
+chat: the user can see them in the file.
 
-```txt
-Endpoint
-1. Method: POST
-2. Route: /api/v1/auth/register/customer
-3. Request body: ...
-```
-
-When all 7 sections are done, compare in a **You vs me** table:
-
-| Topic | Your design | My design | Verdict | Why |
-| --- | --- | --- | --- | --- |
-
-The verdict is one of:
+When all 7 sections are done, **compare** (the You vs me step). Judge every answer, and every item the user missed,
+with one of these verdicts:
 
 - **Match**
 - **Missed:** something important is missing
@@ -125,9 +125,21 @@ A **must-fix gap** is any of these:
 - a missed business rule, or a flow step in the wrong order, that lets bad data in or lets an action happen that the
   rules forbid
 
-Then write the plan from the agreed design, the **Design Review** note and the **Logic & Flow** note (see
-`notes.md`), and fill the **Test Design** note's "All cases (after the design)" section from the agent's full list
-and plan section 8. Add every **Missed**, **Wrong** and must-fix item of the You vs me table to the **Design Checklist** (create it on the first round).
+Then, in this order (see `notes.md` for each note):
+
+1. **Verdicts in `00- Questions.md`:** a `success`, `warning` or `failure` callout under every answer, a `### <item>
+   (missed)` for every item the user missed, and a `Why` link on every non-success.
+2. **The Design Review note:** the score, the rating, and one explained section per non-success item. It never quotes
+   the user's answers.
+3. **The plan** from the agreed design, then the **Logic & Flow** note, and the **Test Design** note's "All cases
+   (after the design)" section from the agent's full list and plan section 8.
+4. **`## Think before you code`** in `00- Questions.md`: plan section 11, one `###` per question. Answering is
+   optional; the next review judges what is answered.
+5. **The Design Checklist:** add every **Missed**, **Wrong** and must-fix item (create it on the first round).
+
+**In chat, short:** the score and the rating, the must-fix gaps one line each, the 2–3 biggest strengths, the paths of
+the Questions note (verdicts) and the Design Review (explanations), then the short plan (below). No full table in chat:
+the verdicts are under the answers.
 
 ### Design stage `draft`
 
@@ -139,12 +151,15 @@ and plan section 8. Add every **Missed**, **Wrong** and must-fix item of the You
    in the `questions` stage.
 4. The user revises until there are no Must-fix issues. Then Claude writes sections 4, 9, 10 and 11, finalizes the
    plan, and fills the Test Design note's "All cases (after the design)" section.
-5. Write the **Design Review** note (see `notes.md`), with the user's plan sections as "My answers", and the **Logic
-   & Flow** note from the finalized plan. Add the round's Must-fix issues to the **Design Checklist**.
+5. Write the **Design Review** note (see `notes.md`): the score per plan section and one explained section per
+   issue. The plan itself holds the user's answers, so in this stage the Questions note starts with `## Think before
+   you code`. Then the **Logic & Flow** note from the finalized plan. Add the round's Must-fix issues to the **Design
+   Checklist**.
 
 ### Plan template
 
-Write the plan to `.learning/plans/<feature-slug>.md` and show it in chat.
+Write the plan to `.learning/plans/<feature-slug>.md`. In chat, show a short version: the decisions the issue asked
+for, the approval tests in one line, the user's part (section 10) as a table, and the plan's path.
 
 ```markdown
 # Plan: <Feature>
@@ -199,14 +214,15 @@ Claude writes them. The other cases of sections 2 and 8 are left for `/feature-t
 ## 10. Your part
 Table, in the recommended order (usually repository → Zod rules → service):
 Piece | Kind (core / foundation / refresher) | Stage | One line on what it must do
-Then the foundation of this feature: written, or explain-back (with the 3 questions to answer at review).
+Then the foundation of this feature: written, or explain-back (its 3 questions go in `00- Questions.md` at the
+scaffold, answered before review).
 Design rating for this round, and the user's design stage.
 
 ## 11. Think before you code
 2–4 questions without answers, about things the user's design did not cover.
 ```
 
-Give the paths of the Design Review and Logic & Flow notes in one line each.
+Give the paths of the Questions, Design Review and Logic & Flow notes in one line each.
 
 End with the choice from `go.md`: **Reply `go-me` to write your pieces, `go-me <pieces>` to write only some of them,
 `go-auto` to let me write everything, or tell me what to change.**
@@ -255,15 +271,16 @@ the work isn't on `main`:
    design rating. Follow `progress-rules.md`, and keep the file's own layout.
 8. **Notes:** write the **Build Log** and the **To-Do** notes (see `notes.md`), from the real files and the real
    results of step 6. Update the **Logic & Flow** note's "Where each rule lives" section with the real file and
-   method names.
+   method names. Append the questions the user will answer to `00- Questions.md`: `## Explain-back - <foundation>`
+   (an explain-back foundation) and `## Own it` (auto pieces, `go.md`).
 9. **Report briefly:**
    - the paths of the Logic & Flow, Build Log and To-Do notes
    - files, grouped as "I wrote" and "You write"
    - the user's pieces in order, with file, method, kind and stage, and which one to start with
      (the full checklist is in the To-Do note)
-   - if there is an **explain-back** foundation: the file to read, and the 3 questions they will answer at review
+   - if there is an **explain-back** foundation: the file to read, and "its 3 questions are in `00- Questions.md`"
    - the commands to run the tests and the type check
    - "When you finish, run `/feature-build review`. After it's approved, `/feature-test map`."
-   - with auto pieces: the files to read, in order, the 3 own-it questions, and "answer them here, or run
-     `/feature-build review`"
+   - with auto pieces: the files to read, in order, and "the 3 own-it questions are in `00- Questions.md`: answer
+     them there, then run `/feature-build review`"
    - if the last solo session was more than 14 days ago, one line suggesting `/feature-build solo`
