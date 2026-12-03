@@ -122,4 +122,34 @@ describe("CustomersRepository (database)", () => {
       });
     });
   });
+
+  describe("updateProfile", () => {
+    it("writes only the given columns, clears a null one and sets updated_at", async () => {
+      await withRollback(async (tx) => {
+        const userId = await createUser(tx);
+        await repository.createProfile({ userId, firstName: "John", lastName: "Doe" }, tx);
+        await tx.orm.public.Customer.where({ userId }).update({ dateOfBirth: "1995-06-15", gender: "male" });
+
+        await repository.updateProfile(userId, { firstName: "Ann", dateOfBirth: null }, tx);
+
+        const row = await tx.orm.public.Customer.where({ userId }).first();
+        expect(row).toMatchObject({ firstName: "Ann", lastName: "Doe", dateOfBirth: null, gender: "male" });
+        expect(row?.updatedAt).toEqual(expect.any(String));
+      });
+    });
+
+    it("leaves another customer's profile unchanged", async () => {
+      await withRollback(async (tx) => {
+        const userId = await createUser(tx);
+        const otherUserId = await createUser(tx);
+        await repository.createProfile({ userId, firstName: "John", lastName: "Doe" }, tx);
+        await repository.createProfile({ userId: otherUserId, firstName: "Mona", lastName: "Ali" }, tx);
+
+        await repository.updateProfile(userId, { firstName: "Ann" }, tx);
+
+        const other = await tx.orm.public.Customer.where({ userId: otherUserId }).first();
+        expect(other).toMatchObject({ firstName: "Mona", updatedAt: null });
+      });
+    });
+  });
 });
