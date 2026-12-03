@@ -378,6 +378,10 @@ GetCustomerProfileResponse:
 UpdateCustomerProfileRequest:
   type: object
   minProperties: 1
+  description: |
+    A partial update: only the fields sent change. Unknown fields are ignored, and a body with no known field is
+    rejected. Changing the email or the phone number needs `currentPassword`, clears that value's verification, and
+    signs the customer out of every session (all refresh tokens are revoked).
   properties:
     firstName:
       type: string
@@ -393,23 +397,32 @@ UpdateCustomerProfileRequest:
       description: Customer last name.
       example: Doe
 
+    email:
+      type: string
+      format: email
+      maxLength: 254
+      description: Customer email address. Must not belong to another account.
+      example: john.doe@example.com
+
     phoneNumber:
       type: string
-      description: Customer phone number.
+      pattern: '^\+[1-9]\d{7,14}$'
+      description: Customer phone number in E.164 format. Must not belong to another account.
       example: "+201234567890"
 
     profileImageUrl:
       type: string
       format: uri
+      maxLength: 2048
       nullable: true
-      description: URL of the customer's profile picture.
+      description: URL of the customer's profile picture (`http` or `https`). `null` removes it.
       example: https://cdn.example.com/profiles/7d8c5e9a.jpg
 
     dateOfBirth:
       type: string
       format: date
       nullable: true
-      description: Customer date of birth.
+      description: Customer date of birth, not in the future. `null` removes it.
       example: 1995-06-15
 
     gender:
@@ -418,8 +431,15 @@ UpdateCustomerProfileRequest:
       enum:
         - male
         - female
-      description: Customer gender.
+      description: Customer gender. `null` removes it.
       example: male
+
+    currentPassword:
+      type: string
+      format: password
+      maxLength: 128
+      description: The customer's current password. Required when `email` or `phoneNumber` is sent.
+      example: StrongPassword123!
 
 UpdateCustomerProfileResponse:
   type: object

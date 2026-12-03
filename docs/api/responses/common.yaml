@@ -42,6 +42,13 @@ Conflict:
             message: Email address is already registered
             error:
               code: EMAIL_ALREADY_EXISTS
+        phoneNumberInUse:
+          summary: Phone number already registered
+          value:
+            success: false
+            message: Phone number is already registered
+            error:
+              code: VALUE_ALREADY_IN_USE
         valueAlreadyInUse:
           summary: A unique value (label, plate number, national id, ...) is already taken
           value:
@@ -90,6 +97,13 @@ Unauthorized:
             message: Invalid email or password
             error:
               code: INVALID_CREDENTIALS
+        invalidCurrentPassword:
+          summary: The current password sent to confirm a sensitive change is wrong
+          value:
+            success: false
+            message: Current password is incorrect
+            error:
+              code: INVALID_CURRENT_PASSWORD
         missingToken:
           summary: No access token was sent (protected endpoint)
           value:

@@ -525,7 +525,10 @@ customerProfile:
     description: |
       Updates the profile information of the currently authenticated
       customer. Only the supplied fields are updated;
-      omitted fields remain unchanged.
+      omitted fields remain unchanged. Changing the email or the phone number
+      requires `currentPassword`, clears that value's verification, and signs
+      the customer out of every session. At most 10 updates per 15 minutes.
+      Returns the whole updated profile, in the same shape as `GET /customers/me`.
 
     operationId: updateCustomerProfile
 
@@ -544,9 +547,11 @@ customerProfile:
               value:
                 firstName: John
                 lastName: Doe
+                email: john.doe@example.com
                 phoneNumber: "+201234567890"
                 dateOfBirth: 1995-06-15
                 gender: male
+                currentPassword: StrongPassword123!
             emptyBody:
               summary: Empty body (400)
               value: {}
@@ -566,6 +571,18 @@ customerProfile:
                 phoneNumber: "+201234567890"
                 dateOfBirth: not-a-date
                 gender: male
+            missingCurrentPassword:
+              summary: "`email` sent without `currentPassword` (400)"
+              value:
+                email: john.doe@example.com
+            invalidEmail:
+              summary: "`email` is not a valid email address (400)"
+              value:
+                email: not-an-email
+            invalidPhoneNumber:
+              summary: "`phoneNumber` is not in E.164 format (400)"
+              value:
+                phoneNumber: "01234567890"
             invalidGender:
               summary: "`gender` is not one of the allowed values (400)"
               value:
@@ -607,8 +624,14 @@ customerProfile:
       "403":
         $ref: "../responses/common.yaml#/Forbidden"
 
+      "404":
+        $ref: "../responses/common.yaml#/NotFound"
+
       "409":
         $ref: "../responses/common.yaml#/Conflict"
+
+      "429":
+        $ref: "../responses/common.yaml#/TooManyRequests"
 
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"
