@@ -1,12 +1,20 @@
 import type { Scalars } from "@prisma/orm-postgres/family-contract/types";
 import type { TimestampString } from "@prisma/orm-postgres/target/codec-types";
+import { nowTimestamp } from "../../common/timestamps.js";
 import type { Models } from "../../prisma/contract.d.js";
 import type { DbClient } from "../../prisma/db.js";
 import {
   EmailAlreadyExistsError,
   PhoneNumberInUseError,
 } from "./auth.errors.js";
-import type { RevokedReason, RoleName } from "./auth.types.js";
+import type {
+  RevokedReason,
+  RoleName,
+  UserContactChanges,
+  VerificationChannel,
+} from "./auth.types.js";
+
+const VERIFICATION_PROVIDER = "verification";
 
 const uniqueViolationConstraint = (error: unknown): string | null => {
   if (typeof error !== "object" || error === null) return null;
@@ -17,6 +25,19 @@ const uniqueViolationConstraint = (error: unknown): string | null => {
   return sqlState === "23505" && typeof constraint === "string"
     ? constraint
     : null;
+};
+
+const toContactConflict = (error: unknown): unknown => {
+  const constraint = uniqueViolationConstraint(error);
+  if (
+    constraint === "users_email_key" ||
+    constraint === "users_normalized_email_key"
+  ) {
+    return new EmailAlreadyExistsError();
+  }
+  if (constraint === "users_phone_number_key")
+    return new PhoneNumberInUseError();
+  return error;
 };
 
 export type UserRow = Scalars<Models.identity_User>;
@@ -41,9 +62,6 @@ export interface RefreshTokenRevocation {
   readonly reason: RevokedReason;
   readonly replacedByToken: string;
 }
-
-const nowTimestamp = (): TimestampString<6> =>
-  new Date().toISOString() as TimestampString<6>;
 
 export class AuthRepository {
   private readonly db: DbClient;
@@ -93,17 +111,46 @@ export class AuthRepository {
       const user = await client.orm.identity.User.create(data);
       return user;
     } catch (error) {
-      const constraint = uniqueViolationConstraint(error);
-      if (
-        constraint === "users_email_key" ||
-        constraint === "users_normalized_email_key"
-      ) {
-        throw new EmailAlreadyExistsError();
-      }
-      if (constraint === "users_phone_number_key")
-        throw new PhoneNumberInUseError();
-      throw error;
+      throw toContactConflict(error);
     }
+  }
+
+  async updateContact(
+    userId: string,
+    changes: UserContactChanges,
+    client: DbClient = this.db,
+  ): Promise<void> {
+    try {
+      await client.orm.identity.User.where({ id: userId }).updateAndCount({
+        ...changes,
+        updatedAt: nowTimestamp(),
+      });
+    } catch (error) {
+      throw toContactConflict(error);
+    }
+  }
+
+  async deleteVerificationCodes(
+    userId: string,
+    channels: readonly VerificationChannel[],
+    client: DbClient = this.db,
+  ): Promise<void> {
+    await client.orm.identity.UserToken.where({
+      userId,
+      loginProvider: VERIFICATION_PROVIDER,
+    })
+      .where((t) => t.tokenName.in([...channels]))
+      .deleteAndCount();
+  }
+
+  async revokeAllRefreshTokens(
+    userId: string,
+    reason: RevokedReason,
+    client: DbClient = this.db,
+  ): Promise<number> {
+    return client.orm.identity.RefreshToken.where({ userId })
+      .where((t) => t.revokedAt.isNull())
+      .updateAndCount({ revokedAt: nowTimestamp(), revokedReason: reason });
   }
 
   async findRoleIdByName(
@@ -174,7 +221,9 @@ export class AuthRepository {
     let currentId: string | null = fromTokenId;
     while (currentId !== null) {
       // Update before reading the next link, so a refresh running in parallel can't hide a new live token.
-      const changed = await client.orm.identity.RefreshToken.where({ id: currentId })
+      const changed = await client.orm.identity.RefreshToken.where({
+        id: currentId,
+      })
         .where((t) => t.revokedAt.isNull())
         .updateAndCount({ revokedAt: nowTimestamp(), revokedReason: reason });
       revoked += changed;
