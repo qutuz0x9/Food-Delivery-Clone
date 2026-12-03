@@ -928,6 +928,11 @@ deliveryAddress:
       Returns a single delivery address belonging to the currently
       authenticated customer, identified by `addressId`.
 
+      The address is looked up by `addressId` and the caller's
+      `customer_id` together, so another customer's address answers
+      `404`, the same as one that doesn't exist. An `addressId` that
+      isn't a UUID answers `400`.
+
     operationId: getDeliveryAddress
 
     security:
@@ -962,6 +967,9 @@ deliveryAddress:
                   createdAt: "2024-01-15T10:30:00.000Z"
                   updatedAt: "2024-02-01T09:00:00.000Z"
 
+      "400":
+        $ref: "../responses/common.yaml#/ValidationError"
+
       "401":
         $ref: "../responses/common.yaml#/Unauthorized"
 
@@ -983,7 +991,13 @@ deliveryAddress:
       Updates a single delivery address belonging to the currently
       authenticated customer, identified by `addressId`.
       Only the supplied fields are updated; omitted fields remain
-      unchanged.
+      unchanged, and `updatedAt` is set. Another customer's address
+      answers `404`.
+
+      A new `cityId` must be a city that exists and is active
+      (`cities.is_active`), or the request answers `400` on `cityId`.
+      An address whose city was deactivated later can still be read
+      and edited.
 
       A customer has at most one default address. Sending
       `isDefault: true` makes this address the default and, in the
@@ -1100,6 +1114,9 @@ deliveryAddress:
       default, no other address is automatically promoted to default;
       the customer must select a new default explicitly.
 
+      The row is removed (`delivery_addresses` has no `deleted_at`).
+      Another customer's address answers `404`.
+
     operationId: deleteDeliveryAddress
 
     security:
@@ -1116,6 +1133,9 @@ deliveryAddress:
               success: true
               message: Delivery address deleted successfully
               data: null
+
+      "400":
+        $ref: "../responses/common.yaml#/ValidationError"
 
       "401":
         $ref: "../responses/common.yaml#/Unauthorized"

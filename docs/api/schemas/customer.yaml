@@ -752,39 +752,50 @@ UpdateDeliveryAddressRequest:
   properties:
     label:
       type: string
+      minLength: 1
+      maxLength: 50
       description: Short label identifying the address (e.g. "Home", "Work").
       example: Home
 
     recipientName:
       type: string
+      minLength: 1
+      maxLength: 100
       description: Name of the person receiving deliveries at this address.
       example: John Doe
 
     phoneNumber:
       type: string
-      description: Contact phone number for this address.
+      pattern: '^\+[1-9]\d{7,14}$'
+      description: Contact phone number for this address, in E.164 format.
       example: "+201234567890"
 
     streetAddress:
       type: string
+      minLength: 1
+      maxLength: 255
       description: Street address, including building/apartment number.
       example: 12 Nile Corniche St, Apt 5
 
     cityId:
       type: string
       format: uuid
-      description: Identifier of the delivery city, from `GET /cities`.
+      description: Identifier of the delivery city, from `GET /cities`. Must be an active city.
       example: 5e2a9c14-7b3d-4f68-8a01-9c4d6e8f0b21
 
     state:
       type: string
       nullable: true
+      minLength: 1
+      maxLength: 100
       description: State or governorate.
       example: Cairo Governorate
 
     postalCode:
       type: string
       nullable: true
+      minLength: 1
+      maxLength: 20
       description: Postal or ZIP code.
       example: "11511"
 
@@ -809,7 +820,8 @@ UpdateDeliveryAddressRequest:
       description: |
         Whether this should become the customer's default delivery
         address. Setting this to `true` unsets `isDefault` on the
-        customer's previously default address.
+        customer's previously default address. `false` on the
+        current default leaves the customer with no default.
       example: true
 
 UpdateDeliveryAddressResponse:

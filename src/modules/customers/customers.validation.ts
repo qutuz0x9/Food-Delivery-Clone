@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { GENDERS } from "./customers.types.js";
 
-const E164_PHONE = /^\+[1-9]\d{7,14}$/;
+export const E164_PHONE = /^\+[1-9]\d{7,14}$/;
 
 const todayIsoDate = (): string => new Date().toISOString().slice(0, 10);
 
-const CONTROL_OR_FORMAT_CHARACTER = /[\p{Cc}\p{Cf}]/u;
+export const CONTROL_OR_FORMAT_CHARACTER = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 
 const personName = (label: string) =>
   z

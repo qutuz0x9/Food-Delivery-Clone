@@ -13,4 +13,8 @@ export class CitiesService {
     const cities = await this.citiesRepository.findActive();
     return cities.map((city) => toCityResponse(city));
   }
+
+  async isActive(cityId: string): Promise<boolean> {
+    return this.citiesRepository.isActive(cityId);
+  }
 }
