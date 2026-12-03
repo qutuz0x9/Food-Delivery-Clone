@@ -56,7 +56,8 @@ The steps:
    new case appears"). Run the break check on each one too.
 4. **Cleanup:** remove the `LEARN-TODO (test, ...)` markers of this level.
 5. **Final run:** type check, lint and the level's command. Report the real counts.
-6. **Score** the level (below), and one "why" question an interviewer would ask about these tests.
+6. **Score** the level (below), and one "why" question an interviewer would ask about these tests, in
+   `00- Questions.md` as `## <Level> tests - Why`. Judge it when the user answers, with a callout.
 7. **What changed:** 2–4 lines. What got better since the last level or feature, what is still weak, and one **carry
    forward** line: the habit to use in the next level.
 8. **Write it:** the "Level result" section of the level's note, the checklist, the Overview, the level's state in plan

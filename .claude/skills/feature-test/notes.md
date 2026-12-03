@@ -6,6 +6,7 @@ The vault, the feature folder and the format of every note are in `.claude/skill
 
 | Note | Written when |
 | --- | --- |
+| `00- Questions.md` | already there from `feature-build`; created here only for a feature that has none. Every round of questions goes in it (`../feature-build/notes.md`, "00- Questions.md") |
 | `NN- Test Design.md` | only for a feature that has none: by the `test-designer` agent, in the Cases step |
 | `NN- Test Map.md` | at the end of the map |
 | `NN- Unit Tests.md` · `NN- Integration Tests.md` · `NN- E2E Tests.md` | one per level that is needed: created before "Reply `go`", then filled step by step |
@@ -37,10 +38,11 @@ One note is shared by all features: `03- Development/Features/00- Test Checklist
 1. A `>[!Note]` callout: the date, the feature, links to the Test Map, the Overview and the earlier level's note.
 2. `# <Feature>: <Level> Tests`
 3. A `>[!Summary]` callout: the state, the plan rating, the score when closed, and the carry-forward line.
-4. `## My plan vs Claude's`: one `###` per question and one for the test list, in the same shape as the Design Review
-   note (`feature-build/notes.md`, "03- Design Review"): the heading with its verdict, the two-column table with a
-   **Note**, then a **Full Explain** that is never empty. A must-fix item also shows the bug that would pass unseen:
-   the broken line, and why the test stays green.
+4. `## What I got wrong, explained`: my answers and their verdicts are in `00- Questions.md` (rounds
+   `<Level> tests - Part 1` and `Part 2`). This section explains only the answers judged `warning` or `failure`, one
+   `###` each, in the shape of the Design Review note (`feature-build/notes.md`, "03- Design Review"): Claude's answer,
+   then a **Full Explain**. A must-fix item also shows the bug that would pass unseen: the broken line, and why the
+   test stays green. Never quote my answers.
 5. `## Before I start`: checkboxes for the commands that must run first. "Nothing" is a fine answer for unit tests.
 6. `## My tests, in order`: filled after the scaffold. One line on which to start with and why. Then one `###` per
    test, named in plain words, with:
@@ -62,9 +64,10 @@ One note is shared by all features: `03- Development/Features/00- Test Checklist
    things, the hints. Never corrected code.
 9. `## Level result`: filled when the level closes. The score and what made it (item | score | reason), the coverage
    (cases with a test / all cases of the level), what got better, what is still weak, the carry-forward line, the
-   tests Claude wrote (names only), and the "why" question with my answer.
+   tests Claude wrote (names only), and a link to the "why" question in `00- Questions.md`.
 
-With `go-auto`, sections 6 to 8 become `## Read, in this order` and `## Own it` (`../feature-build/go.md`, "Notes").
+With `go-auto`, sections 6 to 8 become `## Read, in this order` and `## Own it`, a link to the round in
+`00- Questions.md` (`../feature-build/go.md`, "Notes").
 
 Never write the code of a test the user still has to write.
 
