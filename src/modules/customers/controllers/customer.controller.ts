@@ -18,4 +18,15 @@ export class CustomerProfileController {
       data: { customer },
     });
   };
+
+  updateMe = async (req: Request, res: Response): Promise<void> => {
+    if (!req.auth) throw new Error("updateMe ran without authenticate before it");
+    const customer = await this.customersService.updateProfile(req.auth.userId, req.body);
+
+    res.status(200).json({
+      success: true,
+      message: "Customer profile updated successfully",
+      data: { customer },
+    });
+  };
 }
