@@ -1,7 +1,7 @@
 ---
 name: feature-ship
 description: Action mode that builds one feature of this project end to end, with no learning flow. There is no interview, no rating, no LEARN-TODO stubs and no progress counting. One flow check (the user tells the flow in their own words and Claude shows what they missed, with no score) and one short plan come first. After `go`, Claude writes the code, the API spec, the unit and integration tests, and the E2E test when the feature completes a journey. It then reviews and verifies its own work, and writes a report in the Obsidian vault. Use when the user runs /feature-ship <feature>, or asks to "just build" or "ship" a feature without learning mode. Not for learning mode (feature-build, feature-test).
-argument-hint: <feature or #issue> [skip-flow]
+argument-hint: <feature or issue> [skip-flow]
 ---
 
 # Feature Ship
