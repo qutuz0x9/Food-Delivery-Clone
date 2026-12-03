@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { Scalars } from "@prisma/orm-postgres/family-contract/types";
+import { nowTimestamp } from "../../common/timestamps.js";
 import type { Models } from "../../prisma/contract.d.js";
 import type { DbClient } from "../../prisma/db.js";
+import type { Gender } from "./customers.types.js";
 
 export type CustomerRow = Scalars<Models.public_Customer>;
 
@@ -20,6 +22,14 @@ export interface NewCustomerProfile {
   readonly userId: string;
   readonly firstName: string;
   readonly lastName: string;
+}
+
+export interface CustomerProfileChanges {
+  readonly firstName?: string;
+  readonly lastName?: string;
+  readonly profileImageUrl?: string | null;
+  readonly dateOfBirth?: string | null;
+  readonly gender?: Gender | null;
 }
 
 export class CustomersRepository {
@@ -62,5 +72,16 @@ export class CustomersRepository {
       )
       .first();
     return customerWithUserRow;
+  }
+
+  async updateProfile(
+    userId: string,
+    changes: CustomerProfileChanges,
+    client: DbClient = this.db,
+  ): Promise<void> {
+    await client.orm.public.Customer.where({ userId }).updateAndCount({
+      ...changes,
+      updatedAt: nowTimestamp(),
+    });
   }
 }

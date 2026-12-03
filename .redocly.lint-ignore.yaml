@@ -151,6 +151,10 @@ docs/api/paths/customer.yaml:
       #/deliveryAddress/patch/requestBody/content/application~1json/examples/invalidCityId/value/cityId
     - >-
       #/deliveryAddress/patch/requestBody/content/application~1json/examples/isDefaultWrongType/value/isDefault
+    - >-
+      #/customerProfile/patch/requestBody/content/application~1json/examples/invalidEmail/value/email
+    - >-
+      #/customerProfile/patch/requestBody/content/application~1json/examples/invalidPhoneNumber/value/phoneNumber
 docs/api/paths/driver.yaml:
   no-invalid-media-type-examples:
     - >-

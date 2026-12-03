@@ -8,6 +8,12 @@ export class InvalidCredentialsError extends UnauthorizedError {
   }
 }
 
+export class InvalidCurrentPasswordError extends UnauthorizedError {
+  constructor() {
+    super("Current password is incorrect", "INVALID_CURRENT_PASSWORD");
+  }
+}
+
 const ACCOUNT_NOT_ACTIVE: Readonly<Record<InactiveAccountStatus, { code: string; message: string }>> = {
   inactive: { code: "ACCOUNT_INACTIVE", message: "This account is inactive" },
   locked: { code: "ACCOUNT_LOCKED", message: "This account is locked" },

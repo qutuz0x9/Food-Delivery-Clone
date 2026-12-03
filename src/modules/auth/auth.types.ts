@@ -14,6 +14,18 @@ export interface AuthContext {
   readonly role: RoleName;
 }
 
+export const VERIFICATION_CHANNELS = { email: "email", phone: "phone" } as const;
+
+export type VerificationChannel = (typeof VERIFICATION_CHANNELS)[keyof typeof VERIFICATION_CHANNELS];
+
+export interface UserContactChanges {
+  readonly email?: string;
+  readonly normalizedEmail?: string;
+  readonly phoneNumber?: string;
+  readonly emailVerifiedAt?: null;
+  readonly phoneVerifiedAt?: null;
+}
+
 export interface CustomerResponse {
   readonly id: string;
   readonly email: string;
@@ -50,6 +62,7 @@ export const REVOKED_REASONS = {
   rotated: "rotated",
   reuseDetected: "reuse_detected",
   logout: "logout",
+  contactChanged: "contact_changed",
 } as const;
 
 export type RevokedReason = (typeof REVOKED_REASONS)[keyof typeof REVOKED_REASONS];

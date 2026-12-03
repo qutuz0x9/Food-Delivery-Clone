@@ -124,6 +124,9 @@ npm run test:db:up       # start the db-test container (port 5434, starts empty)
 npm run test:db:migrate  # apply the migrations to it
 npm run test:db          # run the *.db.test.ts files (vitest.db.config.ts)
 npm run test:db:down     # stop it (its data is gone)
+npm run test:db:keep     # run them, but commit the rows instead of removing them (KEEP_TEST_DATA=1)
+npm run test:db:clean    # empty every table on db-test (tables and migrations stay)
+npm run test:db:pgcli    # open pgcli on it (reads DATABASE_URL from .env.test; needs pgcli installed)
 ```
 
 The TypeScript setup is strict and ESM (relative imports need `.js`, no `enum`, `import type`), and the app bundles the

@@ -84,6 +84,116 @@ describe("AuthRepository (database)", () => {
     });
   });
 
+  describe("updateContact", () => {
+    it("updates only the given columns and sets updated_at", async () => {
+      await withRollback(async (tx) => {
+        const created = await tx.orm.identity.User.create(newUser());
+        await tx.orm.identity.User.where({ id: created.id }).update({ phoneVerifiedAt: new Date().toISOString() as TimestampString<6> });
+        const phoneNumber = newUser().phoneNumber;
+
+        await repository.updateContact(created.id, { phoneNumber, phoneVerifiedAt: null }, tx);
+
+        const row = await tx.orm.identity.User.where({ id: created.id }).first();
+        expect(row).toMatchObject({ phoneNumber, phoneVerifiedAt: null, email: created.email });
+        expect(row?.updatedAt).toEqual(expect.any(String));
+      });
+    });
+
+    it("throws PhoneNumberInUseError when another user has the phone number", async () => {
+      await withRollback(async (tx) => {
+        const owner = await tx.orm.identity.User.create(newUser());
+        const caller = await tx.orm.identity.User.create(newUser());
+
+        const error = await rejectionOf(repository.updateContact(caller.id, { phoneNumber: owner.phoneNumber }, tx));
+
+        expect(error).toBeInstanceOf(PhoneNumberInUseError);
+      });
+    });
+    it("throws EmailAlreadyExistsError when another user has the email in another letter case", async () => {
+      await withRollback(async (tx) => {
+        const owner = await tx.orm.identity.User.create(newUser());
+        const caller = await tx.orm.identity.User.create(newUser());
+
+        const error = await rejectionOf(
+          repository.updateContact(
+            caller.id,
+            { email: owner.email.toUpperCase(), normalizedEmail: owner.normalizedEmail, emailVerifiedAt: null },
+            tx,
+          ),
+        );
+
+        expect(error).toBeInstanceOf(EmailAlreadyExistsError);
+      });
+    });
+
+    it("throws EmailAlreadyExistsError when the email belongs to a soft-deleted user", async () => {
+      await withRollback(async (tx) => {
+        const owner = await tx.orm.identity.User.create(newUser());
+        await softDelete(owner.id, tx);
+        const caller = await tx.orm.identity.User.create(newUser());
+
+        const error = await rejectionOf(
+          repository.updateContact(
+            caller.id,
+            { email: owner.email, normalizedEmail: owner.normalizedEmail, emailVerifiedAt: null },
+            tx,
+          ),
+        );
+
+        expect(error).toBeInstanceOf(EmailAlreadyExistsError);
+      });
+    });
+
+    it("accepts the caller's own phone number again", async () => {
+      await withRollback(async (tx) => {
+        const created = await tx.orm.identity.User.create(newUser());
+
+        await repository.updateContact(created.id, { phoneNumber: created.phoneNumber }, tx);
+
+        const row = await tx.orm.identity.User.where({ id: created.id }).first();
+        expect(row?.phoneNumber).toBe(created.phoneNumber);
+      });
+    });
+
+    it("leaves other users unchanged", async () => {
+      await withRollback(async (tx) => {
+        const caller = await tx.orm.identity.User.create(newUser());
+        const other = await tx.orm.identity.User.create(newUser());
+
+        await repository.updateContact(caller.id, { phoneNumber: newUser().phoneNumber, phoneVerifiedAt: null }, tx);
+
+        const row = await tx.orm.identity.User.where({ id: other.id }).first();
+        expect(row).toMatchObject({ phoneNumber: other.phoneNumber, updatedAt: null });
+      });
+    });
+  });
+
+  describe("deleteVerificationCodes", () => {
+    const insertCode = async (tx: Tx, userId: string, loginProvider: string, tokenName: string) =>
+      tx.orm.identity.UserToken.create({ userId, loginProvider, tokenName, value: `hash-${randomUUID()}` });
+
+    const codesOf = async (tx: Tx, userId: string) =>
+      (await tx.orm.identity.UserToken.where({ userId }).all())
+        .map((row) => `${row.loginProvider}/${row.tokenName}`)
+        .sort();
+
+    it("deletes only the caller's verification codes of the given channels", async () => {
+      await withRollback(async (tx) => {
+        const caller = await tx.orm.identity.User.create(newUser());
+        const other = await tx.orm.identity.User.create(newUser());
+        await insertCode(tx, caller.id, "verification", "email");
+        await insertCode(tx, caller.id, "verification", "phone");
+        await insertCode(tx, caller.id, "google", "email");
+        await insertCode(tx, other.id, "verification", "email");
+
+        await repository.deleteVerificationCodes(caller.id, ["email"], tx);
+
+        expect(await codesOf(tx, caller.id)).toStrictEqual(["google/email", "verification/phone"]);
+        expect(await codesOf(tx, other.id)).toStrictEqual(["verification/email"]);
+      });
+    });
+  });
+
   describe("createUser", () => {
     it("inserts the user and returns the row with a generated id", async () => {
       await withRollback(async (tx) => {
@@ -131,6 +241,7 @@ describe("AuthRepository (database)", () => {
   describe("findRoleIdByName", () => {
     it("returns the id of the role, ignoring a soft-deleted one", async () => {
       await withRollback(async (tx) => {
+        await tx.orm.identity.Role.where({ normalizedName: "CUSTOMER" }).deleteAndCount();
         const active = await tx.orm.identity.Role.create({ name: "Customer", normalizedName: "CUSTOMER" });
 
         expect(await repository.findRoleIdByName("Customer", tx)).toBe(active.id);
@@ -147,7 +258,8 @@ describe("AuthRepository (database)", () => {
     it("link the role and store the token hash for the user", async () => {
       await withRollback(async (tx) => {
         const user = await tx.orm.identity.User.create(newUser());
-        const role = await tx.orm.identity.Role.create({ name: "Customer", normalizedName: "CUSTOMER" });
+        const roleName = `Role ${randomUUID()}`;
+        const role = await tx.orm.identity.Role.create({ name: roleName, normalizedName: roleName.toUpperCase() });
         const tokenHash = `hash-${randomUUID()}`;
 
         await repository.assignRole(user.id, role.id, tx);
@@ -365,6 +477,36 @@ describe("AuthRepository (database)", () => {
           await db.orm.identity.RefreshToken.where({ userId: user.id }).deleteAndCount();
           await db.orm.identity.User.where({ id: user.id }).deleteAndCount();
         }
+      });
+    });
+
+    describe("revokeAllRefreshTokens", () => {
+      it("revokes every active token of the user and keeps the reason of tokens already revoked", async () => {
+        await withRollback(async (tx) => {
+          const user = await tx.orm.identity.User.create(newUser());
+          const first = await insertToken(tx, user.id);
+          const second = await insertToken(tx, user.id);
+          const loggedOut = await insertToken(tx, user.id, { revokedAt: anHourAgo(), revokedReason: "logout" });
+
+          const revoked = await repository.revokeAllRefreshTokens(user.id, "contact_changed", tx);
+
+          expect(revoked).toBe(2);
+          expect(await tokenRow(tx, first.id)).toMatchObject({ revokedReason: "contact_changed" });
+          expect(await tokenRow(tx, second.id)).toMatchObject({ revokedReason: "contact_changed" });
+          expect(await tokenRow(tx, loggedOut.id)).toMatchObject({ revokedReason: "logout" });
+        });
+      });
+
+      it("leaves another user's tokens active", async () => {
+        await withRollback(async (tx) => {
+          const user = await tx.orm.identity.User.create(newUser());
+          const other = await tx.orm.identity.User.create(newUser());
+          const othersToken = await insertToken(tx, other.id);
+
+          await repository.revokeAllRefreshTokens(user.id, "contact_changed", tx);
+
+          expect(await tokenRow(tx, othersToken.id)).toMatchObject({ revokedAt: null });
+        });
       });
     });
 
