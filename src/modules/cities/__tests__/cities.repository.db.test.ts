@@ -52,4 +52,28 @@ describe("CitiesRepository (database)", () => {
       });
     });
   });
+
+  describe("isActive", () => {
+    it("returns true for an active city", async () => {
+      await withRollback(async (tx) => {
+        const cityId = await createCity(tx, `Active ${randomUUID()}`, "Egypt");
+
+        expect(await repository.isActive(cityId, tx)).toBe(true);
+      });
+    });
+
+    it("returns false for an inactive city", async () => {
+      await withRollback(async (tx) => {
+        const cityId = await createCity(tx, `Inactive ${randomUUID()}`, "Egypt", false);
+
+        expect(await repository.isActive(cityId, tx)).toBe(false);
+      });
+    });
+
+    it("returns false for an unknown city id", async () => {
+      await withRollback(async (tx) => {
+        expect(await repository.isActive(randomUUID(), tx)).toBe(false);
+      });
+    });
+  });
 });

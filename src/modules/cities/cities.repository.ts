@@ -19,4 +19,9 @@ export class CitiesRepository {
 
     return cities;
   }
+
+  async isActive(cityId: string, client: DbClient = this.db): Promise<boolean> {
+    const city = await client.orm.public.City.where({ id: cityId, isActive: true }).select("id").first();
+    return city !== null;
+  }
 }
