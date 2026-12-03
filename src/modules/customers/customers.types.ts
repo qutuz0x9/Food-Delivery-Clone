@@ -1,4 +1,6 @@
-export type Gender = "male" | "female";
+export const GENDERS = { male: "male", female: "female" } as const;
+
+export type Gender = (typeof GENDERS)[keyof typeof GENDERS];
 
 export interface CustomerProfileResponse {
   readonly id: string;
