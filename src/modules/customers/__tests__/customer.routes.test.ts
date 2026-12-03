@@ -11,10 +11,18 @@ import {
 } from "../../auth/auth.errors.js";
 import { ROLE_NAMES, type AuthContext } from "../../auth/auth.types.js";
 import { CustomerProfileController } from "../controllers/customer.controller.js";
-import { CustomerNotFoundError } from "../customers.errors.js";
+import { DeliveryAddressController } from "../controllers/delivery-address.controller.js";
+import {
+  CustomerNotFoundError,
+  DeliveryAddressNotFoundError,
+  DeliveryCityNotAvailableError,
+} from "../customers.errors.js";
 import type { CustomersService } from "../customers.service.js";
 import type { CustomerProfileResponse } from "../customers.types.js";
 import type { UpdateCustomerProfileInput } from "../customers.validation.js";
+import type { DeliveryAddressesService } from "../delivery-addresses.service.js";
+import type { DeliveryAddressResponse } from "../delivery-addresses.types.js";
+import type { UpdateDeliveryAddressInput } from "../delivery-addresses.validation.js";
 import { buildCustomerRouter } from "../routes/customer.routes.js";
 
 const USER_ID = "6f1c2a9e-4b7d-4c1a-9e2f-3a5b7c9d1e2f";
@@ -30,6 +38,24 @@ const profile: CustomerProfileResponse = {
   gender: "male",
   emailVerified: true,
   createdAt: "2024-01-15T10:30:00.000Z",
+};
+
+const ADDRESS_ID = "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d";
+
+const address: DeliveryAddressResponse = {
+  id: ADDRESS_ID,
+  label: "Home",
+  recipientName: "John Doe",
+  phoneNumber: "+201234567890",
+  streetAddress: "12 Nile Corniche St, Apt 5",
+  city: { id: "5e2a9c14-7b3d-4f68-8a01-9c4d6e8f0b21", name: "Cairo", country: "Egypt" },
+  state: "Cairo Governorate",
+  postalCode: "11511",
+  latitude: 30.0444,
+  longitude: 31.2357,
+  isDefault: true,
+  createdAt: "2024-01-15T10:30:00.000Z",
+  updatedAt: null,
 };
 
 const OTHER_USER_ID = "9b2d4f6a-1c3e-4a5b-8d7f-0e1a2b3c4d5e";
@@ -49,16 +75,27 @@ const setup = (
     async (_userId: string, _input: UpdateCustomerProfileInput): Promise<CustomerProfileResponse> => profile,
   );
   const controller = new CustomerProfileController({ getProfile, updateProfile } as unknown as CustomersService);
+  const getOne = vi.fn(async (_userId: string, _addressId: string): Promise<DeliveryAddressResponse> => address);
+  const updateOne = vi.fn(
+    async (_userId: string, _addressId: string, _input: UpdateDeliveryAddressInput): Promise<DeliveryAddressResponse> =>
+      address,
+  );
+  const deleteOne = vi.fn(async (_userId: string, _addressId: string): Promise<void> => undefined);
+  const addressController = new DeliveryAddressController({
+    getOne,
+    updateOne,
+    deleteOne,
+  } as unknown as DeliveryAddressesService);
   const app = express();
   app.use(express.json());
   app.use(
     "/customers",
     createAuthenticate({ authenticate }),
     requireRole(ROLE_NAMES.customer),
-    buildCustomerRouter(controller, updateProfileLimiter),
+    buildCustomerRouter(controller, updateProfileLimiter, addressController),
   );
   app.use(errorHandler);
-  return { app, getProfile, updateProfile, authenticate };
+  return { app, getProfile, updateProfile, authenticate, getOne, updateOne, deleteOne };
 };
 
 describe("GET /customers/me", () => {
@@ -247,5 +284,207 @@ describe("PATCH /customers/me", () => {
     expect(limited.body.error.code).toBe("TOO_MANY_REQUESTS");
     expect(other.status).toBe(200);
     expect(updateProfile).toHaveBeenCalledTimes(2);
+  });
+});
+
+const ADDRESS_URL = `/customers/me/addresses/${ADDRESS_ID}`;
+
+describe("GET /customers/me/addresses/:addressId", () => {
+  it("answers 200 with the caller's address", async () => {
+    const { app, getOne } = setup();
+
+    const res = await request(app).get(ADDRESS_URL).set("Authorization", "Bearer access-token");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toStrictEqual({
+      success: true,
+      message: "Delivery address retrieved successfully",
+      data: { address },
+    });
+    expect(getOne).toHaveBeenCalledExactlyOnceWith(USER_ID, ADDRESS_ID);
+  });
+
+  it("answers 401 without a token and never reads the address", async () => {
+    const { app, getOne } = setup();
+
+    const res = await request(app).get(ADDRESS_URL);
+
+    expect(res.status).toBe(401);
+    expect(getOne).not.toHaveBeenCalled();
+  });
+
+  it("answers 403 for a non-customer token and never reads the address", async () => {
+    const { app, getOne } = setup({ userId: USER_ID, role: ROLE_NAMES.driver });
+
+    const res = await request(app).get(ADDRESS_URL).set("Authorization", "Bearer access-token");
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe("FORBIDDEN");
+    expect(getOne).not.toHaveBeenCalled();
+  });
+
+  it("answers 400 on addressId when it is not a UUID and never reads the address", async () => {
+    const { app, getOne } = setup();
+
+    const res = await request(app).get("/customers/me/addresses/123").set("Authorization", "Bearer access-token");
+
+    expect(res.status).toBe(400);
+    expect(res.body).toStrictEqual({
+      success: false,
+      message: "Validation failed",
+      error: { code: "VALIDATION_ERROR", fields: { addressId: "Address id must be a valid UUID" } },
+    });
+    expect(getOne).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 when the address is missing or another customer's", async () => {
+    const { app, getOne } = setup();
+    getOne.mockRejectedValueOnce(new DeliveryAddressNotFoundError());
+
+    const res = await request(app).get(ADDRESS_URL).set("Authorization", "Bearer access-token");
+
+    expect(res.status).toBe(404);
+    expect(res.body).toStrictEqual({
+      success: false,
+      message: "Delivery address not found",
+      error: { code: "DELIVERY_ADDRESS_NOT_FOUND" },
+    });
+  });
+});
+
+describe("PATCH /customers/me/addresses/:addressId", () => {
+  it("answers 200 with the updated address and passes only the parsed fields", async () => {
+    const { app, updateOne } = setup();
+
+    const res = await request(app)
+      .patch(ADDRESS_URL)
+      .set("Authorization", "Bearer access-token")
+      .send({ label: " Home ", isDefault: true, customerId: "9b2d4f6a-1c3e-4a5b-8d7f-0e1a2b3c4d5e" });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toStrictEqual({
+      success: true,
+      message: "Delivery address updated successfully",
+      data: { address },
+    });
+    expect(updateOne).toHaveBeenCalledExactlyOnceWith(USER_ID, ADDRESS_ID, { label: "Home", isDefault: true });
+  });
+
+  it("answers 400 for an empty body and never updates the address", async () => {
+    const { app, updateOne } = setup();
+
+    const res = await request(app).patch(ADDRESS_URL).set("Authorization", "Bearer access-token").send({});
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
+    expect(updateOne).not.toHaveBeenCalled();
+  });
+
+  it("answers 400 on addressId when it is not a UUID and never updates the address", async () => {
+    const { app, updateOne } = setup();
+
+    const res = await request(app)
+      .patch("/customers/me/addresses/not-a-uuid")
+      .set("Authorization", "Bearer access-token")
+      .send({ label: "Home" });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.fields).toStrictEqual({ addressId: "Address id must be a valid UUID" });
+    expect(updateOne).not.toHaveBeenCalled();
+  });
+
+  it("answers 400 on cityId when the city is unknown or inactive", async () => {
+    const { app, updateOne } = setup();
+    updateOne.mockRejectedValueOnce(new DeliveryCityNotAvailableError());
+
+    const res = await request(app)
+      .patch(ADDRESS_URL)
+      .set("Authorization", "Bearer access-token")
+      .send({ cityId: "8c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f" });
+
+    expect(res.status).toBe(400);
+    expect(res.body).toStrictEqual({
+      success: false,
+      message: "Validation failed",
+      error: { code: "VALIDATION_ERROR", fields: { cityId: "City not found or not active" } },
+    });
+  });
+
+  it("answers 404 when the address is missing or another customer's", async () => {
+    const { app, updateOne } = setup();
+    updateOne.mockRejectedValueOnce(new DeliveryAddressNotFoundError());
+
+    const res = await request(app).patch(ADDRESS_URL).set("Authorization", "Bearer access-token").send({ label: "x" });
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe("DELIVERY_ADDRESS_NOT_FOUND");
+  });
+
+  it("answers 403 for a non-customer token and never updates the address", async () => {
+    const { app, updateOne } = setup({ userId: USER_ID, role: ROLE_NAMES.driver });
+
+    const res = await request(app).patch(ADDRESS_URL).set("Authorization", "Bearer access-token").send({ label: "x" });
+
+    expect(res.status).toBe(403);
+    expect(updateOne).not.toHaveBeenCalled();
+  });
+
+  it("answers 401 without a token and never updates the address", async () => {
+    const { app, updateOne } = setup();
+
+    const res = await request(app).patch(ADDRESS_URL).send({ label: "x" });
+
+    expect(res.status).toBe(401);
+    expect(updateOne).not.toHaveBeenCalled();
+  });
+});
+
+describe("DELETE /customers/me/addresses/:addressId", () => {
+  it("answers 200 with null data", async () => {
+    const { app, deleteOne } = setup();
+
+    const res = await request(app).delete(ADDRESS_URL).set("Authorization", "Bearer access-token");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toStrictEqual({ success: true, message: "Delivery address deleted successfully", data: null });
+    expect(deleteOne).toHaveBeenCalledExactlyOnceWith(USER_ID, ADDRESS_ID);
+  });
+
+  it("answers 400 on addressId when it is not a UUID and never deletes", async () => {
+    const { app, deleteOne } = setup();
+
+    const res = await request(app).delete("/customers/me/addresses/123").set("Authorization", "Bearer access-token");
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.fields).toStrictEqual({ addressId: "Address id must be a valid UUID" });
+    expect(deleteOne).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 when the address is missing or another customer's", async () => {
+    const { app, deleteOne } = setup();
+    deleteOne.mockRejectedValueOnce(new DeliveryAddressNotFoundError());
+
+    const res = await request(app).delete(ADDRESS_URL).set("Authorization", "Bearer access-token");
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe("DELIVERY_ADDRESS_NOT_FOUND");
+  });
+
+  it("answers 403 for a non-customer token and never deletes", async () => {
+    const { app, deleteOne } = setup({ userId: USER_ID, role: ROLE_NAMES.driver });
+
+    const res = await request(app).delete(ADDRESS_URL).set("Authorization", "Bearer access-token");
+
+    expect(res.status).toBe(403);
+    expect(deleteOne).not.toHaveBeenCalled();
+  });
+
+  it("answers 401 without a token and never deletes", async () => {
+    const { app, deleteOne } = setup();
+
+    const res = await request(app).delete(ADDRESS_URL);
+
+    expect(res.status).toBe(401);
+    expect(deleteOne).not.toHaveBeenCalled();
   });
 });

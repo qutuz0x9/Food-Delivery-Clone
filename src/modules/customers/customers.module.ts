@@ -1,12 +1,25 @@
 import { createRateLimiter } from "../../middlewares/rate-limit.js";
 import { db } from "../../prisma/db.js";
 import { accountsService } from "../auth/accounts.module.js";
+import { citiesService } from "../cities/index.js";
 import { CustomerProfileController } from "./controllers/customer.controller.js";
+import { DeliveryAddressController } from "./controllers/delivery-address.controller.js";
 import { CustomersRepository } from "./customers.repository.js";
 import { CustomersService } from "./customers.service.js";
+import { DeliveryAddressesRepository } from "./delivery-addresses.repository.js";
+import { DeliveryAddressesService } from "./delivery-addresses.service.js";
 import { buildCustomerRouter } from "./routes/customer.routes.js";
 
-export const customersService = new CustomersService(db, new CustomersRepository(db), accountsService);
+const customersRepository = new CustomersRepository(db);
+
+export const customersService = new CustomersService(db, customersRepository, accountsService);
+
+const deliveryAddressesService = new DeliveryAddressesService(
+  db,
+  new DeliveryAddressesRepository(db),
+  customersRepository,
+  citiesService,
+);
 
 // Runs after authenticate (mounted in routes.ts), so every request has req.auth.
 const updateProfileLimiter = createRateLimiter({
@@ -18,4 +31,5 @@ const updateProfileLimiter = createRateLimiter({
 export const customersRouter = buildCustomerRouter(
   new CustomerProfileController(customersService),
   updateProfileLimiter,
+  new DeliveryAddressController(deliveryAddressesService),
 );
