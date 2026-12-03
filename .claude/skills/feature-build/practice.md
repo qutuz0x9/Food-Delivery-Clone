@@ -5,14 +5,14 @@
 Trains reading code you didn't just write, and thinking about the impact of a change.
 
 1. Give the user only the feature name and the change request. Don't list the files. Finding them is part of the exercise.
-2. **Impact analysis.** Create the **Overview** hub and the **Database Diagram** note first (see `notes.md`). The user reads the code, then writes a short impact list:
+2. **Impact analysis.** Create the **Overview** hub, the **Database Diagram** and the **Questions** note first (see `notes.md`). The user reads the code, then writes a short impact list in `00- Questions.md`, under `## Impact list`, one `###` per part:
    - files and layers that change
    - whether a migration is needed, and what happens to **existing rows** (e.g. a new required column on a table that already has data)
    - whether the API contract changes, and whether that breaks existing clients
    - tests to update and tests to add
    - business rules and flow steps that change: a new rule, a new check, or a step that moves
    - risks
-3. **Compare** in a **You vs me** table, with the same verdicts and rating as the design round in `build.md`. Agree on the change. Write the **Design Review** note (see `notes.md`), with the impact list as "My answers", and the **Logic & Flow**
+3. **Compare**, with the same verdicts and rating as the design round in `build.md`: the verdict callouts go under the impact list in `00- Questions.md`. Agree on the change. Write the **Design Review** note (see `notes.md`: the score and the explained mistakes), and the **Logic & Flow**
    note (see `notes.md`) for the changed flow: the whole flow after the change, and in "Decisions, one by one" only the
    decisions the change adds or moves, each marked **New** or **Changed**.
 4. **Plan:** a short plan covering only what changes, using the plan template sections that apply. **Sections 2, 8 and 9

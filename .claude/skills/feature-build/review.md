@@ -9,9 +9,12 @@
    - search for `LEARN-TODO` markers whose stubs still throw (`LEARN-TODO (test, ...)` belongs to `/feature-test`)
 
    Review the finished pieces, and list the unfinished ones.
-3. **Explain-back:** if this feature has an explain-back foundation and the user hasn't answered the 3 questions yet, ask them now. Wait for the answers before the rest of the review.
-   - Answers are mostly right → mark the foundation `explained`.
-   - Otherwise → explain the gaps and keep it `todo`. It comes back in a later feature.
+3. **Questions in `00- Questions.md`** (see `notes.md`): read every round that has answers and no verdicts yet.
+   - **Explain-back:** if its answers are still empty, say so in one line and wait for `answered` before the rest of
+     the review. Judge each answer with a callout. Mostly right → mark the foundation `explained`. Otherwise → keep it
+     `todo` (it comes back in a later feature), and explain the gaps in the review note's `## Answers explained`.
+   - **Think before you code, Check your understanding, SQL check** from earlier reviews: judge the answered ones the
+     same way. They don't block approval, and an empty one stays empty.
 4. **Run** the type check (TS), lint and the full test suite. In the note, open the Investigation with
    **"What lint already told you"**: the lint findings in the user's pieces, and the bug each one points at (an
    unused `tx` is a missing argument, an unused import is a missing step). This builds the habit of running lint
@@ -36,8 +39,10 @@
    - **Good:** 1–3 specific things they did well.
    - **Must fix / Should fix / Nice to have:** each item gives `file:line`, the problem as a hint or question, and why it matters. Give no corrected code; the hint ladder applies if they ask.
    - **Verdict:** `Approved` or `Another pass needed`
-   - **Check your understanding:** one "why" question about their own code, the kind an interviewer would ask. It does not block approval.
-   - **SQL check:** pick the most interesting query the user wrote. Ask them to write the SQL they expect Prisma to run. It does not block approval.
+   - **Check your understanding:** one "why" question about their own code, the kind an interviewer would ask. It
+     goes in `00- Questions.md` as `## Check your understanding - <piece>`. It does not block approval.
+   - **SQL check:** pick the most interesting query the user wrote. Ask them, in `00- Questions.md` as
+     `## SQL check - <piece>`, to write the SQL they expect Prisma to run. It does not block approval.
 7. **Do not edit the user's code.** If you find a bug in Claude-owned code, fix it and say so.
 8. **Language mistakes:** when a Must fix is a JavaScript/TypeScript mistake rather than a backend one (a class
    thrown without `new`, a missing `return`, the wrong call order, a catch that swallows errors), name its Language
@@ -53,13 +58,14 @@ piling up until the end of the feature.
 3. **Read the piece** with the checks of step 5 that apply to it. If the piece is a test, use `/feature-test review
    <test>` instead.
 4. **Reply in chat, short:** tests for this piece, 1–2 things done well, Must fix / Should fix as hints or
-   questions, and `Approved` or `Another pass needed`.
+   questions, and `Approved` or `Another pass needed`. A question for the user to answer (Check your understanding,
+   SQL check) goes in `00- Questions.md`; the chat names it in one line.
 5. **Append it to the note** `NN- (Review) Piece Reviews.md` in the feature's folder (create it on the first piece
    review, numbered like other review notes). One section per review: `## <date> · <piece> · <verdict>`, then the
    same content as the chat reply. Update `00- Overview.md` (the piece's status).
 6. **Progress:** an approved piece counts like an approval in a full review (see `progress-rules.md`).
 
-## SQL check (after the user answers)
+## SQL check (after the user answers in `00- Questions.md`)
 
 - **Show the real SQL:**
   - If `db-test` is up, run a tiny temporary script in the scratchpad that builds its own client with a query-log
