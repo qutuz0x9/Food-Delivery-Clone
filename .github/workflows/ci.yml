@@ -36,3 +36,59 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      # The build regenerates the contract files, so any difference means they weren't committed.
+      - name: Check the generated contract files are up to date
+        run: |
+          if ! git diff --exit-code -- src/prisma; then
+            echo "::error::src/prisma is out of date. Run npm run contract:emit and commit the result."
+            exit 1
+          fi
+
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - run: npm ci
+
+      - name: Type-check, including the tests
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+  db-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - run: npm ci
+
+      - name: Create .env.test
+        run: cp .env.test.example .env.test
+
+      - name: Start the test database
+        run: npm run test:db:up
+
+      - name: Apply the migrations
+        run: npm run test:db:migrate
+
+      - name: Database tests
+        run: npm run test:db

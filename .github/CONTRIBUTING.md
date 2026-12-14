@@ -12,7 +12,12 @@
    npm run lint
    npm run lint:api
    npm run build
+   npm run typecheck
+   npm test
    ```
+
+   CI also runs the database tests (`npm run test:db:up`, `npm run test:db:migrate`, `npm run test:db`), and fails if
+   the generated contract files in `src/prisma/` aren't committed.
 
 5. Open a PR to `main` with a Conventional Commits title and `Closes #<issue>` in the body.
 6. Merge once CI is green and the review is done, then delete the branch.
