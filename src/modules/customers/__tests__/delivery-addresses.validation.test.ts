@@ -1,10 +1,89 @@
 import { describe, expect, it } from "vitest";
-import { deliveryAddressParamsSchema, updateDeliveryAddressSchema } from "../delivery-addresses.validation.js";
+import {
+  createDeliveryAddressSchema,
+  deliveryAddressParamsSchema,
+  updateDeliveryAddressSchema,
+} from "../delivery-addresses.validation.js";
 
 const failedFields = (body: unknown): string[] => {
   const result = updateDeliveryAddressSchema.safeParse(body);
   return result.success ? [] : [...new Set(result.error.issues.map((issue) => issue.path.join(".")))];
 };
+
+const requiredBody = {
+  label: "Home",
+  recipientName: "John Doe",
+  phoneNumber: "+201234567890",
+  streetAddress: "12 Nile Corniche St, Apt 5",
+  cityId: "5e2a9c14-7b3d-4f68-8a01-9c4d6e8f0b21",
+  latitude: 30.0444,
+  longitude: 31.2357,
+};
+
+const failedCreateFields = (body: unknown): string[] => {
+  const result = createDeliveryAddressSchema.safeParse(body);
+  return result.success ? [] : [...new Set(result.error.issues.map((issue) => issue.path.join(".")))];
+};
+
+describe("createDeliveryAddressSchema", () => {
+  it("accepts the required fields only and fills in the optional ones", () => {
+    expect(createDeliveryAddressSchema.safeParse(requiredBody).data).toStrictEqual({
+      ...requiredBody,
+      state: null,
+      postalCode: null,
+      isDefault: false,
+    });
+  });
+
+  it("keeps the optional fields that are sent and trims text", () => {
+    const body = { ...requiredBody, label: "  Home ", state: "Cairo Governorate", postalCode: "11511", isDefault: true };
+
+    expect(createDeliveryAddressSchema.safeParse(body).data).toStrictEqual({ ...body, label: "Home" });
+  });
+
+  it("accepts null for state and postalCode", () => {
+    const result = createDeliveryAddressSchema.safeParse({ ...requiredBody, state: null, postalCode: null });
+
+    expect(result.data).toMatchObject({ state: null, postalCode: null });
+  });
+
+  it("rejects an empty body on every required field", () => {
+    expect(failedCreateFields({}).toSorted()).toStrictEqual(Object.keys(requiredBody).toSorted());
+  });
+
+  it.each(Object.keys(requiredBody))("rejects a body without %s", (field) => {
+    const body = Object.fromEntries(Object.entries(requiredBody).filter(([key]) => key !== field));
+
+    expect(failedCreateFields(body)).toStrictEqual([field]);
+  });
+
+  it.each([
+    ["label", "a".repeat(51)],
+    ["recipientName", "a".repeat(101)],
+    ["phoneNumber", "01234567890"],
+    ["streetAddress", "a".repeat(256)],
+    ["cityId", "not-a-uuid"],
+    ["state", ""],
+    ["postalCode", "a".repeat(21)],
+    ["latitude", -90.000001],
+    ["longitude", 180.000001],
+    ["isDefault", "yes"],
+    ["isDefault", null],
+  ])("rejects an invalid %s", (field, value) => {
+    expect(failedCreateFields({ ...requiredBody, [field]: value })).toStrictEqual([field]);
+  });
+
+  it("drops fields a customer must never set", () => {
+    const result = createDeliveryAddressSchema.safeParse({
+      ...requiredBody,
+      id: "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+      customerId: "9b2d4f6a-1c3e-4a5b-8d7f-0e1a2b3c4d5e",
+      createdAt: "2026-01-01 00:00:00",
+    });
+
+    expect(result.data).toStrictEqual({ ...requiredBody, state: null, postalCode: null, isDefault: false });
+  });
+});
 
 describe("updateDeliveryAddressSchema", () => {
   it("accepts a body with one field and trims it", () => {

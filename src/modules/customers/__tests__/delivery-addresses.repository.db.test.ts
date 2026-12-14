@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import type { Varchar } from "@prisma/orm-postgres/target/codec-types";
+import type { TimestampString, Varchar } from "@prisma/orm-postgres/target/codec-types";
 import { afterAll, describe, expect, it } from "vitest";
 import { db, type Tx } from "../../../prisma/db.js";
 import { withRollback } from "../../../test/with-rollback.js";
-import { DeliveryAddressesRepository, type DeliveryAddressRow } from "../delivery-addresses.repository.js";
+import { DeliveryAddressesRepository } from "../delivery-addresses.repository.js";
+import type { DeliveryAddressRow } from "../delivery-addresses.types.js";
 
 const repository = new DeliveryAddressesRepository(db);
 
@@ -62,7 +63,105 @@ afterAll(async () => {
   await db.close();
 });
 
+const setCreatedAt = async (tx: Tx, id: string, createdAt: string): Promise<void> => {
+  await tx.orm.public.DeliveryAddress.where({ id }).update({ createdAt: createdAt as TimestampString<6> });
+};
+
 describe("DeliveryAddressesRepository (database)", () => {
+  describe("create", () => {
+    it("stores every field for the customer, with no updated_at", async () => {
+      await withRollback(async (tx) => {
+        const customerId = await createCustomer(tx);
+        const city = await createCity(tx);
+        const data = {
+          customerId,
+          label: "Work",
+          recipientName: "Jane Doe",
+          phoneNumber: "+201098765432",
+          streetAddress: "45 Tahrir Square",
+          cityId: city.id,
+          state: null,
+          postalCode: "11512",
+          latitude: -33.8688,
+          longitude: 151.2093,
+          isDefault: true,
+        };
+
+        const { id } = await repository.create(data, tx);
+
+        expect(await readAddress(tx, id)).toStrictEqual({
+          ...data,
+          id,
+          latitude: "-33.868800",
+          longitude: "151.209300",
+          createdAt: expect.any(String),
+          updatedAt: null,
+        });
+      });
+    });
+  });
+
+  describe("countOwned", () => {
+    it("counts only the customer's addresses", async () => {
+      await withRollback(async (tx) => {
+        const customerId = await createCustomer(tx);
+        const otherId = await createCustomer(tx);
+        const city = await createCity(tx);
+        await createAddress(tx, customerId, city.id);
+        await createAddress(tx, customerId, city.id);
+        await createAddress(tx, otherId, city.id);
+
+        expect(await repository.countOwned(customerId, tx)).toBe(2);
+      });
+    });
+
+    it("returns 0 for a customer with no addresses", async () => {
+      await withRollback(async (tx) => {
+        expect(await repository.countOwned(await createCustomer(tx), tx)).toBe(0);
+      });
+    });
+  });
+
+  describe("findAllOwned", () => {
+    it("returns the default first, then the newest, each with its city", async () => {
+      await withRollback(async (tx) => {
+        const customerId = await createCustomer(tx);
+        const city = await createCity(tx);
+        const middle = await createAddress(tx, customerId, city.id);
+        const oldestDefault = await createAddress(tx, customerId, city.id, true);
+        const newest = await createAddress(tx, customerId, city.id);
+        await setCreatedAt(tx, oldestDefault.id, "2026-01-01 00:00:00");
+        await setCreatedAt(tx, middle.id, "2026-01-02 00:00:00");
+        await setCreatedAt(tx, newest.id, "2026-01-03 00:00:00");
+
+        const found = await repository.findAllOwned(customerId, tx);
+
+        expect(found.map((address) => address.id)).toStrictEqual([oldestDefault.id, newest.id, middle.id]);
+        expect(found[0]?.city).toStrictEqual({ id: city.id, name: city.name, country: "Egypt" });
+      });
+    });
+
+    it("leaves out another customer's addresses", async () => {
+      await withRollback(async (tx) => {
+        const customerId = await createCustomer(tx);
+        const otherId = await createCustomer(tx);
+        const city = await createCity(tx);
+        const own = await createAddress(tx, customerId, city.id);
+        await createAddress(tx, otherId, city.id);
+
+        const found = await repository.findAllOwned(customerId, tx);
+
+        expect(found.map((address) => address.id)).toStrictEqual([own.id]);
+      });
+    });
+
+    it("returns an empty list for a customer with no addresses", async () => {
+      await withRollback(async (tx) => {
+        expect(await repository.findAllOwned(await createCustomer(tx), tx)).toStrictEqual([]);
+      });
+    });
+  });
+
   describe("findOwned", () => {
     it("returns the customer's address with its city", async () => {
       await withRollback(async (tx) => {

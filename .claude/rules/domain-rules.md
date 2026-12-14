@@ -45,6 +45,18 @@ and ask before inventing a rule.
   only in a city where it has an active branch.
 - A driver serves exactly one city (`working_city_id`).
 
+## Delivery addresses
+
+- A customer saves at most 5 addresses (`delivery_addresses`); one more answers 409. The limit is not in the contract:
+  decided 2026-12-03, enforced in `DeliveryAddressesService`.
+- At most one address is the default (a partial unique index enforces it). An address saved while the customer has none
+  is always the default. Unsetting or deleting the default promotes no other address.
+- A new or changed `cityId` must be an active city. An address whose city is deactivated later stays readable and
+  editable.
+- Every write that counts addresses or sets a default locks the customer row first (`lockCustomer`), or two requests at
+  once can pass the limit or both set a default.
+- The same address sent twice is saved twice: accepted 2026-12-14, because the customer can delete it.
+
 ## Cart and orders
 
 - A customer has at most one cart, and all of its items come from one restaurant. A cart line is a menu item with the

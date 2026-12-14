@@ -6,9 +6,12 @@ import { assertTestDatabase } from "../../../test/assert-test-database.js";
 import { keepTestData } from "../../../test/keep-test-data.js";
 import { CitiesRepository } from "../../cities/cities.repository.js";
 import { CitiesService } from "../../cities/cities.service.js";
+import { DeliveryAddressLimitError } from "../customers.errors.js";
 import { CustomersRepository } from "../customers.repository.js";
-import { DeliveryAddressesRepository, type DeliveryAddressRow } from "../delivery-addresses.repository.js";
+import { DeliveryAddressesRepository } from "../delivery-addresses.repository.js";
 import { DeliveryAddressesService } from "../delivery-addresses.service.js";
+import type { DeliveryAddressRow } from "../delivery-addresses.types.js";
+import type { CreateDeliveryAddressInput } from "../delivery-addresses.validation.js";
 
 interface Created {
   readonly userId: string;
@@ -76,7 +79,25 @@ const setup = () => {
   return { service, addressesRepository };
 };
 
-const holdFirstWriterUntilBothArrive = (repository: DeliveryAddressesRepository): void => {
+const createInput = (cityId: string, isDefault = false): CreateDeliveryAddressInput => ({
+  label: "New",
+  recipientName: "John Doe",
+  phoneNumber: "+201234567890",
+  streetAddress: "45 Tahrir Square",
+  cityId,
+  state: null,
+  postalCode: null,
+  latitude: 30.0455,
+  longitude: 31.236,
+  isDefault,
+});
+
+const countOf = async (customerId: string): Promise<number> => {
+  const rows = await db.orm.public.DeliveryAddress.where({ customerId }).select("id").all();
+  return rows.length;
+};
+
+const spyOnArrivals = (repository: DeliveryAddressesRepository) => {
   const arrived = new Set<DbClient>();
   let release = (): void => undefined;
   const bothArrived = new Promise<void>((resolve) => {
@@ -86,19 +107,38 @@ const holdFirstWriterUntilBothArrive = (repository: DeliveryAddressesRepository)
     arrived.add(client);
     if (arrived.size === 2) release();
   };
-  const lockCustomer = repository.lockCustomer.bind(repository);
-  const clearDefault = repository.clearDefault.bind(repository);
   let held = false;
+  const holdFirst = async (): Promise<void> => {
+    if (held) return;
+    held = true;
+    await bothArrived;
+  };
+  const lockCustomer = repository.lockCustomer.bind(repository);
   vi.spyOn(repository, "lockCustomer").mockImplementation(async (customerId: string, tx: Tx) => {
     arrive(tx);
     await lockCustomer(customerId, tx);
   });
+  return { arrive, holdFirst };
+};
+
+const holdFirstCounterUntilBothArrive = (repository: DeliveryAddressesRepository): void => {
+  const { arrive, holdFirst } = spyOnArrivals(repository);
+  const countOwned = repository.countOwned.bind(repository);
+  vi.spyOn(repository, "countOwned").mockImplementation(async (customerId: string, client: DbClient = db) => {
+    arrive(client);
+    const count = await countOwned(customerId, client);
+    await holdFirst();
+    return count;
+  });
+};
+
+const holdFirstWriterUntilBothArrive = (repository: DeliveryAddressesRepository): void => {
+  const { arrive, holdFirst } = spyOnArrivals(repository);
+  const clearDefault = repository.clearDefault.bind(repository);
   vi.spyOn(repository, "clearDefault").mockImplementation(async (customerId: string, client: DbClient = db) => {
     arrive(client);
     await clearDefault(customerId, client);
-    if (held) return;
-    held = true;
-    await bothArrived;
+    await holdFirst();
   });
 };
 
@@ -122,6 +162,73 @@ afterAll(async () => {
 });
 
 describe("DeliveryAddressesService (database)", () => {
+  describe("createOne", () => {
+    it("saves only one address when two creates arrive at four", async () => {
+      const { service, addressesRepository } = setup();
+      const { userId, customerId, cityId } = await createCustomerWithCity();
+      await createAddress(customerId, cityId, true);
+      await createAddress(customerId, cityId);
+      await createAddress(customerId, cityId);
+      await createAddress(customerId, cityId);
+      holdFirstCounterUntilBothArrive(addressesRepository);
+
+      const results = await Promise.allSettled([
+        service.createOne(userId, createInput(cityId)),
+        service.createOne(userId, createInput(cityId)),
+      ]);
+
+      expect(results.map((result) => result.status).toSorted()).toStrictEqual(["fulfilled", "rejected"]);
+      const rejected = results.find((result) => result.status === "rejected");
+      expect(rejected?.reason).toBeInstanceOf(DeliveryAddressLimitError);
+      expect(await countOf(customerId)).toBe(5);
+    });
+
+    it("saves both first addresses with one default when they arrive at the same moment", async () => {
+      const { service, addressesRepository } = setup();
+      const { userId, customerId, cityId } = await createCustomerWithCity();
+      holdFirstCounterUntilBothArrive(addressesRepository);
+
+      const results = await Promise.allSettled([
+        service.createOne(userId, createInput(cityId)),
+        service.createOne(userId, createInput(cityId)),
+      ]);
+
+      expect(results.map((result) => result.status)).toStrictEqual(["fulfilled", "fulfilled"]);
+      expect(await countOf(customerId)).toBe(2);
+      expect(await defaultIdsOf(customerId)).toHaveLength(1);
+    });
+
+    it("keeps one default when a new default and an updated default arrive at the same moment", async () => {
+      const { service, addressesRepository } = setup();
+      const { userId, customerId, cityId } = await createCustomerWithCity();
+      const oldDefault = await createAddress(customerId, cityId, true);
+      const other = await createAddress(customerId, cityId);
+      holdFirstWriterUntilBothArrive(addressesRepository);
+
+      const results = await Promise.allSettled([
+        service.createOne(userId, createInput(cityId, true)),
+        service.updateOne(userId, other, { isDefault: true }),
+      ]);
+      const defaults = await defaultIdsOf(customerId);
+
+      expect(results.map((result) => result.status)).toStrictEqual(["fulfilled", "fulfilled"]);
+      expect(defaults).toHaveLength(1);
+      expect(defaults).not.toContain(oldDefault);
+    });
+
+    it("keeps the old default when saving the new address fails", async () => {
+      const { service, addressesRepository } = setup();
+      const { userId, customerId, cityId } = await createCustomerWithCity();
+      const oldDefault = await createAddress(customerId, cityId, true);
+      vi.spyOn(addressesRepository, "create").mockRejectedValueOnce(new Error("address write failed"));
+
+      await expect(service.createOne(userId, createInput(cityId, true))).rejects.toThrow("address write failed");
+
+      expect(await defaultIdsOf(customerId)).toStrictEqual([oldDefault]);
+      expect(await countOf(customerId)).toBe(1);
+    });
+  });
+
   describe("updateOne", () => {
     it("keeps exactly one default when two addresses are made default at the same moment", async () => {
       const { service, addressesRepository } = setup();

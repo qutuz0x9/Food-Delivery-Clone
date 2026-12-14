@@ -81,6 +81,13 @@ Conflict:
             message: The resource is not in a state that allows this action
             error:
               code: INVALID_STATE
+        deliveryAddressLimitReached:
+          summary: The customer already has 5 saved delivery addresses
+          value:
+            success: false
+            message: You can save at most 5 delivery addresses
+            error:
+              code: DELIVERY_ADDRESS_LIMIT_REACHED
         offerNoLongerAvailable:
           summary: The delivery request was accepted by another driver, withdrawn or expired
           value:
@@ -262,8 +269,8 @@ NotFound:
 
 TooManyRequests:
   description: |
-    Too many requests from this IP address in the current time window (rate limited). Try again after the number of
-    seconds in `Retry-After`.
+    Too many requests from this IP address, or from this account on a signed-in route, in the current time window (rate
+    limited). Try again after the number of seconds in `Retry-After`.
   headers:
     Retry-After:
       description: Seconds to wait before trying again.

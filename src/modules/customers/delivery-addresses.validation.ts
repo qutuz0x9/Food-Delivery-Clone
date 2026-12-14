@@ -36,6 +36,14 @@ export const deliveryAddressParamsSchema = z.object({
 });
 export type DeliveryAddressParams = z.infer<typeof deliveryAddressParamsSchema>;
 
+export const createDeliveryAddressSchema = z.object({
+  ...deliveryAddressFields,
+  state: deliveryAddressFields.state.default(null),
+  postalCode: deliveryAddressFields.postalCode.default(null),
+  isDefault: deliveryAddressFields.isDefault.default(false),
+});
+export type CreateDeliveryAddressInput = z.infer<typeof createDeliveryAddressSchema>;
+
 export const updateDeliveryAddressSchema = z
   .object(deliveryAddressFields)
   .partial()
