@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from "../../common/errors/http-errors.js";
+import { ConflictError, NotFoundError, ValidationError } from "../../common/errors/http-errors.js";
 
 export class CustomerNotFoundError extends NotFoundError {
   constructor() {
@@ -9,6 +9,12 @@ export class CustomerNotFoundError extends NotFoundError {
 export class DeliveryAddressNotFoundError extends NotFoundError {
   constructor() {
     super("Delivery address not found", "DELIVERY_ADDRESS_NOT_FOUND");
+  }
+}
+
+export class DeliveryAddressLimitError extends ConflictError {
+  constructor(limit: number) {
+    super(`You can save at most ${limit} delivery addresses`, "DELIVERY_ADDRESS_LIMIT_REACHED");
   }
 }
 

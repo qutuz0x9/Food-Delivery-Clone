@@ -1,6 +1,5 @@
 import { parseUtcTimestamp } from "../../common/timestamps.js";
-import type { AddressCity, DeliveryAddressRow } from "./delivery-addresses.repository.js";
-import type { DeliveryAddressResponse } from "./delivery-addresses.types.js";
+import type { AddressCity, DeliveryAddressResponse, DeliveryAddressRow } from "./delivery-addresses.types.js";
 
 export const toDeliveryAddressResponse = (
   address: DeliveryAddressRow,

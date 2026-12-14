@@ -1,34 +1,14 @@
-import type { Scalars } from "@prisma/orm-postgres/family-contract/types";
+import { randomUUID } from "node:crypto";
 import { nowTimestamp } from "../../common/timestamps.js";
-import type { Models } from "../../prisma/contract.d.js";
 import type { Db, DbClient, Tx } from "../../prisma/db.js";
+import type {
+  DeliveryAddressChanges,
+  DeliveryAddressRow,
+  DeliveryAddressWithCityRow,
+  NewDeliveryAddress,
+} from "./delivery-addresses.types.js";
 
-export type DeliveryAddressRow = Scalars<Models.public_DeliveryAddress>;
-
-type CityRow = Scalars<Models.public_City>;
-
-export type AddressCity = Pick<CityRow, "id" | "name" | "country">;
-
-export type DeliveryAddressWithCityRow = DeliveryAddressRow & {
-  readonly city: AddressCity | null;
-};
-
-export interface DeliveryAddressChanges {
-  readonly label?: string;
-  readonly recipientName?: string;
-  readonly phoneNumber?: string;
-  readonly streetAddress?: string;
-  readonly cityId?: string;
-  readonly state?: string | null;
-  readonly postalCode?: string | null;
-  readonly latitude?: number;
-  readonly longitude?: number;
-  readonly isDefault?: boolean;
-}
-
-type Coordinate = DeliveryAddressRow["latitude"];
-
-const toNumeric = (value: number): Coordinate => String(value) as Coordinate;
+const toNumeric = (value: number): DeliveryAddressRow["latitude"] => String(value) as DeliveryAddressRow["latitude"];
 
 const toColumns = ({ latitude, longitude, ...fields }: DeliveryAddressChanges) => ({
   ...fields,
@@ -54,7 +34,37 @@ export class DeliveryAddressesRepository {
     return address;
   }
 
-  // NO KEY UPDATE, not UPDATE: it queues default changes for one customer but doesn't block
+  async findAllOwned(customerId: string, client: DbClient = this.db): Promise<DeliveryAddressWithCityRow[]> {
+    const addresses = await client.orm.public.DeliveryAddress.where({ customerId })
+      .include("city", (city) => city.select("id", "name", "country"))
+      .orderBy((address) => address.createdAt.desc())
+      .orderBy((address) => address.id.asc())
+      .all();
+    // Prisma 8 can't order by a boolean column, so the default moves to the front here.
+    return addresses.toSorted((a, b) => Number(b.isDefault) - Number(a.isDefault));
+  }
+
+  async countOwned(customerId: string, client: DbClient = this.db): Promise<number> {
+    const { total } = await client.orm.public.DeliveryAddress.where({ customerId }).aggregate((aggregate) => ({
+      total: aggregate.count(),
+    }));
+    return total;
+  }
+
+  async create(
+    { latitude, longitude, ...fields }: NewDeliveryAddress,
+    client: DbClient = this.db,
+  ): Promise<DeliveryAddressRow> {
+    // delivery_addresses.id has no database default.
+    return client.orm.public.DeliveryAddress.create({
+      ...fields,
+      id: randomUUID(),
+      latitude: toNumeric(latitude),
+      longitude: toNumeric(longitude),
+    });
+  }
+
+  // NO KEY UPDATE, not UPDATE: it queues address writes for one customer but doesn't block
   // inserts elsewhere whose foreign key points at this customer row.
   async lockCustomer(customerId: string, tx: Tx): Promise<void> {
     const lock = this.db.raw.sql`SELECT id FROM public.customers WHERE id = ${customerId}::uuid FOR NO KEY UPDATE`

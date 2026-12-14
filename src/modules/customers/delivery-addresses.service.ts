@@ -2,18 +2,21 @@ import type { TransactionRunner } from "../../prisma/db.js";
 import type { CitiesService } from "../cities/index.js";
 import {
   CustomerNotFoundError,
+  DeliveryAddressLimitError,
   DeliveryAddressNotFoundError,
   DeliveryCityNotAvailableError,
 } from "./customers.errors.js";
 import type { CustomersRepository } from "./customers.repository.js";
 import { toDeliveryAddressResponse } from "./delivery-addresses.mapper.js";
+import type { DeliveryAddressesRepository } from "./delivery-addresses.repository.js";
 import type {
   DeliveryAddressChanges,
-  DeliveryAddressesRepository,
+  DeliveryAddressResponse,
   DeliveryAddressWithCityRow,
-} from "./delivery-addresses.repository.js";
-import type { DeliveryAddressResponse } from "./delivery-addresses.types.js";
-import type { UpdateDeliveryAddressInput } from "./delivery-addresses.validation.js";
+} from "./delivery-addresses.types.js";
+import type { CreateDeliveryAddressInput, UpdateDeliveryAddressInput } from "./delivery-addresses.validation.js";
+
+const MAX_ADDRESSES_PER_CUSTOMER = 5;
 
 const toChanges = (input: UpdateDeliveryAddressInput): DeliveryAddressChanges =>
   Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined)) as DeliveryAddressChanges;
@@ -39,6 +42,31 @@ export class DeliveryAddressesService {
     this.addressesRepository = addressesRepository;
     this.customersRepository = customersRepository;
     this.citiesService = citiesService;
+  }
+
+  async list(userId: string): Promise<DeliveryAddressResponse[]> {
+    const customerId = await this.customerIdOf(userId);
+    const addresses = await this.addressesRepository.findAllOwned(customerId);
+    return addresses.map((address) => toResponse(address));
+  }
+
+  async createOne(userId: string, input: CreateDeliveryAddressInput): Promise<DeliveryAddressResponse> {
+    const customerId = await this.customerIdOf(userId);
+    if (!(await this.citiesService.isActive(input.cityId))) throw new DeliveryCityNotAvailableError();
+
+    const created = await this.db.transaction(async (tx) => {
+      // Before the count: two creates at once would both count 4 and save a 6th address.
+      await this.addressesRepository.lockCustomer(customerId, tx);
+      const count = await this.addressesRepository.countOwned(customerId, tx);
+      if (count >= MAX_ADDRESSES_PER_CUSTOMER) throw new DeliveryAddressLimitError(MAX_ADDRESSES_PER_CUSTOMER);
+
+      const isDefault = input.isDefault || count === 0;
+      if (isDefault) await this.addressesRepository.clearDefault(customerId, tx);
+      const { id } = await this.addressesRepository.create({ ...input, customerId, isDefault }, tx);
+      return this.addressesRepository.findOwned(customerId, id, tx);
+    });
+
+    return toResponse(created);
   }
 
   async getOne(userId: string, addressId: string): Promise<DeliveryAddressResponse> {

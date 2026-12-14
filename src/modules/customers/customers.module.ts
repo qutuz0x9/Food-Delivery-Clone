@@ -1,3 +1,4 @@
+import type { Request } from "express";
 import { createRateLimiter } from "../../middlewares/rate-limit.js";
 import { db } from "../../prisma/db.js";
 import { accountsService } from "../auth/accounts.module.js";
@@ -22,14 +23,16 @@ const deliveryAddressesService = new DeliveryAddressesService(
 );
 
 // Runs after authenticate (mounted in routes.ts), so every request has req.auth.
-const updateProfileLimiter = createRateLimiter({
-  windowMs: 15 * 60 * 1000,
-  limit: 10,
-  keyOf: (req) => req.auth?.userId ?? "unauthenticated",
-});
+const userIdOf = (req: Request): string => req.auth?.userId ?? "unauthenticated";
+
+const updateProfileLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, limit: 10, keyOf: userIdOf });
+
+// Both routes wait for the same customer row lock, and each waiting request holds a database connection.
+const writeAddressLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, limit: 30, keyOf: userIdOf });
 
 export const customersRouter = buildCustomerRouter(
   new CustomerProfileController(customersService),
   updateProfileLimiter,
   new DeliveryAddressController(deliveryAddressesService),
+  writeAddressLimiter,
 );
