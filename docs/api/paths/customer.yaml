@@ -712,7 +712,9 @@ deliveryAddresses:
     summary: List delivery addresses
     description: |
       Returns all delivery addresses saved by the currently
-      authenticated customer.
+      authenticated customer: the default address first, then the
+      newest. A customer has at most 5, so the list isn't paginated.
+      A customer with no saved address gets `200` with an empty list.
 
     operationId: listDeliveryAddresses
 
@@ -770,6 +772,9 @@ deliveryAddresses:
       "403":
         $ref: "../responses/common.yaml#/Forbidden"
 
+      "404":
+        $ref: "../responses/common.yaml#/NotFound"
+
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"
 
@@ -785,7 +790,17 @@ deliveryAddresses:
       A customer has at most one default address. Sending
       `isDefault: true` makes this address the default and, in the
       same transaction, clears the flag on the customer's previous
-      default.
+      default. The first address a customer saves (they have none at
+      that moment) is always the default, whatever `isDefault` says.
+
+      `cityId` must be a city that exists and is active
+      (`cities.is_active`), or the request answers `400` on `cityId`.
+
+      A customer can save at most 5 addresses; one more answers `409`
+      (`DELIVERY_ADDRESS_LIMIT_REACHED`).
+
+      Adding and updating addresses share one limit: 30 requests per
+      15 minutes per customer, then `429`.
 
     operationId: createDeliveryAddress
 
@@ -905,6 +920,15 @@ deliveryAddresses:
       "403":
         $ref: "../responses/common.yaml#/Forbidden"
 
+      "404":
+        $ref: "../responses/common.yaml#/NotFound"
+
+      "409":
+        $ref: "../responses/common.yaml#/Conflict"
+
+      "429":
+        $ref: "../responses/common.yaml#/TooManyRequests"
+
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"
 
@@ -1006,6 +1030,9 @@ deliveryAddress:
       Sending `isDefault: false` on the current default leaves the
       customer with no default address; no other address is promoted.
 
+      Adding and updating addresses share one limit: 30 requests per
+      15 minutes per customer, then `429`.
+
     operationId: updateDeliveryAddress
 
     security:
@@ -1095,6 +1122,9 @@ deliveryAddress:
 
       "404":
         $ref: "../responses/common.yaml#/NotFound"
+
+      "429":
+        $ref: "../responses/common.yaml#/TooManyRequests"
 
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"

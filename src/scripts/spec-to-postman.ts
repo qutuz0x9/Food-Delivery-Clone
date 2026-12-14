@@ -184,6 +184,7 @@ const reasonFor = (operation: Json, code: string): string | null => {
 const conflictKeys = (path: string, reason: string | null): string[] => {
   const why = (reason ?? "").toLowerCase();
   if (path.includes("delivery-requests")) return ["offerNoLongerAvailable"];
+  if (path === "/customers/me/addresses") return ["deliveryAddressLimitReached"];
   if (why.includes("email")) return ["emailAlreadyExists"];
   if (/unique|taken|already|duplicate/.test(why)) return ["valueAlreadyInUse"];
   return ["invalidState"];
