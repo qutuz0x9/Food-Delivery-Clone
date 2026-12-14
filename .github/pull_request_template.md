@@ -35,7 +35,7 @@ Closes #
 - [ ] `docs/api/` updated for every route added or changed
 - [ ] `docs/requirements/APIs-Endpoints.md` updated if a route was added or renamed
 - [ ] Contract changed: ran `npm run contract:emit` and planned a migration
-- [ ] `npm run lint`, `npm run lint:api` and `npm run build` pass
+- [ ] `npm run lint`, `npm run lint:api`, `npm run build`, `npm run typecheck` and `npm test` pass
 - [ ] Tests added or updated (if needed)
 
 ## How to test

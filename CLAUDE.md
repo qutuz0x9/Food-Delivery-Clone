@@ -103,8 +103,13 @@ because typescript-eslint can't load TypeScript 7 (no JS compiler API). Two rule
 `.claude/rules/coding-conventions.md`: `no-restricted-imports` bans `@prisma/client` outside `*.repository.ts` and
 `src/config/`, and `promise/prefer-await-to-then` bans `.then()` chains. Oxlint skips the generated `migrations/` folder.
 
-CI (`.github/workflows/ci.yml`) runs `npm ci`, `npm run lint`, `npm run lint:api` and `npm run build` on pushes to `main` and on PRs. Pin
-any new action to a full commit SHA with a version comment, as the existing steps do.
+CI (`.github/workflows/ci.yml`) runs three jobs on pushes to `main` and on PRs. Pin any new action to a full commit SHA
+with a version comment, as the existing steps do.
+
+- `lint-and-build`: `npm run lint`, `npm run lint:api`, `npm run build`, then fails if the build changed the generated
+  contract files in `src/prisma/` (run `npm run contract:emit` and commit them).
+- `unit-tests`: `npm run typecheck` and `npm test`.
+- `db-tests`: starts `compose.test.yaml`, applies the migrations to it and runs `npm run test:db`.
 
 Tests use Vitest + Supertest (Vitest runs ESM TypeScript with no config; jest does not). They live in
 `src/**/__tests__/`, are excluded from `npm run build`, and are type-checked by `tsconfig.test.json`:
