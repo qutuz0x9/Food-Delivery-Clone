@@ -1,10 +1,34 @@
+import type { Request } from "express";
+import { createRateLimiter } from "../../middlewares/rate-limit.js";
 import { db } from "../../prisma/db.js";
+import { accountsService, restaurantRefreshCookie } from "../auth/accounts.module.js";
 import { citiesService } from "../cities/index.js";
+import { RestaurantProfileController } from "./controllers/restaurant.controller.js";
 import { PublicRestaurantsController } from "./controllers/public.controller.js";
 import { RestaurantsRepository } from "./restaurants.repository.js";
 import { RestaurantsService } from "./restaurants.service.js";
 import { buildCuisinesRouter } from "./routes/public.routes.js";
+import { buildRestaurantRouter } from "./routes/restaurant.routes.js";
 
-export const restaurantsService = new RestaurantsService(new RestaurantsRepository(db), citiesService);
+export const restaurantsService = new RestaurantsService(
+  db,
+  new RestaurantsRepository(db),
+  citiesService,
+  accountsService,
+);
 
 export const cuisinesRouter = buildCuisinesRouter(new PublicRestaurantsController(restaurantsService));
+
+// Runs after authenticate (mounted in routes.ts), so every request has req.auth.
+const userIdOf = (req: Request): string => req.auth?.userId ?? "unauthenticated";
+
+const updateProfileLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, limit: 10, keyOf: userIdOf });
+
+// Each wrong guess costs a password hash, so the limit is low and per account.
+const changePasswordLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, limit: 5, keyOf: userIdOf });
+
+export const restaurantRouter = buildRestaurantRouter(
+  new RestaurantProfileController(restaurantsService, accountsService, restaurantRefreshCookie),
+  updateProfileLimiter,
+  changePasswordLimiter,
+);

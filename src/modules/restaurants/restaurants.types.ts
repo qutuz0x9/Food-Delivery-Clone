@@ -36,6 +36,14 @@ export interface NewRestaurantProfile extends NewRestaurant {
   readonly branch: NewBranch;
 }
 
+export interface RestaurantProfileChanges {
+  readonly name?: string;
+  readonly description?: string | null;
+  readonly minimumOrderAmount?: number;
+  readonly deliveryFee?: number;
+  readonly estimatedDeliveryTime?: number;
+}
+
 export interface RestaurantBranchResponse {
   readonly id: string;
   readonly label: string;

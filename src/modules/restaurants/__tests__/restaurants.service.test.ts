@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import type { DbClient } from "../../../prisma/db.js";
+import type { DbClient, TransactionRunner, Tx } from "../../../prisma/db.js";
+import { EmailAlreadyExistsError, InvalidCurrentPasswordError } from "../../auth/auth.errors.js";
+import type { AccountsService, UserContactChanges } from "../../auth/index.js";
 import type { CitiesService } from "../../cities/index.js";
-import { BranchCityNotAvailableError } from "../restaurants.errors.js";
+import { BranchCityNotAvailableError, RestaurantNotFoundError } from "../restaurants.errors.js";
 import type { RestaurantsRepository } from "../restaurants.repository.js";
 import { RestaurantsService } from "../restaurants.service.js";
 import type {
@@ -9,6 +11,7 @@ import type {
   BranchWithCityRow,
   NewBranch,
   NewRestaurant,
+  RestaurantProfileChanges,
   RestaurantRow,
   RestaurantWithUserRow,
 } from "../restaurants.types.js";
@@ -75,7 +78,10 @@ const newBranch: NewBranch = {
 };
 
 const setup = () => {
-  const tx = { label: "transaction client" } as unknown as DbClient;
+  const tx = { label: "transaction client" } as unknown as Tx;
+  const db = {
+    transaction: vi.fn(async (callback: (client: Tx) => Promise<unknown>) => callback(tx)),
+  };
   const repository = {
     findPublicCuisineNames: vi.fn(async (): Promise<string[]> => []),
     createRestaurant: vi.fn(async (_data: NewRestaurant, _client?: DbClient): Promise<RestaurantRow> => restaurantRow),
@@ -88,13 +94,24 @@ const setup = () => {
     findBranches: vi.fn(
       async (_restaurantId: string, _client?: DbClient): Promise<BranchWithCityRow[]> => [branchWithCity],
     ),
+    updateProfile: vi.fn(
+      async (_userId: string, _changes: RestaurantProfileChanges, _client?: DbClient): Promise<void> => undefined,
+    ),
   };
   const cities = { isActive: vi.fn(async (_cityId: string): Promise<boolean> => true) };
+  const accounts = {
+    verifyPassword: vi.fn(async (_userId: string, _password: string): Promise<void> => undefined),
+    updateContact: vi.fn(
+      async (_userId: string, _changes: UserContactChanges, _client?: DbClient): Promise<void> => undefined,
+    ),
+  };
   const service = new RestaurantsService(
+    db as unknown as TransactionRunner,
     repository as unknown as RestaurantsRepository,
     cities as unknown as CitiesService,
+    accounts as unknown as AccountsService,
   );
-  return { service, tx, repository, cities };
+  return { service, tx, db, repository, cities, accounts };
 };
 
 describe("RestaurantsService", () => {
@@ -208,6 +225,128 @@ describe("RestaurantsService", () => {
 
       await expect(service.findProfileByUserId("user-1")).resolves.toBeNull();
       expect(repository.findBranches).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("getProfile", () => {
+    it("returns the caller's profile", async () => {
+      const { service, repository } = setup();
+
+      const profile = await service.getProfile("user-1");
+
+      expect(profile.id).toBe("restaurant-1");
+      expect(repository.findByUserId).toHaveBeenCalledExactlyOnceWith("user-1", undefined);
+    });
+
+    it("throws RestaurantNotFoundError when the caller has no restaurant profile", async () => {
+      const { service, repository } = setup();
+      repository.findByUserId.mockResolvedValue(null);
+
+      await expect(service.getProfile("user-1")).rejects.toBeInstanceOf(RestaurantNotFoundError);
+    });
+  });
+
+  describe("updateProfile", () => {
+    it("writes only the sent profile fields with the transaction client and returns the profile read back in it", async () => {
+      const { service, tx, db, repository, accounts } = setup();
+
+      const result = await service.updateProfile("user-1", {
+        name: "Nile Grill",
+        description: null,
+        minimumOrderAmount: 120.5,
+        deliveryFee: 0,
+        estimatedDeliveryTime: 40,
+      });
+
+      expect(result.id).toBe("restaurant-1");
+      expect(db.transaction).toHaveBeenCalledTimes(1);
+      expect(repository.updateProfile).toHaveBeenCalledExactlyOnceWith(
+        "user-1",
+        { name: "Nile Grill", description: null, minimumOrderAmount: 120.5, deliveryFee: 0, estimatedDeliveryTime: 40 },
+        tx,
+      );
+      expect(repository.findBranches).toHaveBeenCalledExactlyOnceWith("restaurant-1", tx);
+      expect(accounts.verifyPassword).not.toHaveBeenCalled();
+      expect(accounts.updateContact).not.toHaveBeenCalled();
+    });
+
+    it("checks the current password, then changes the phone with the transaction client and clears its verified time", async () => {
+      const { service, tx, repository, accounts } = setup();
+
+      await service.updateProfile("user-1", { phoneNumber: "+201009876543", currentPassword: "Secret123!" });
+
+      expect(accounts.verifyPassword).toHaveBeenCalledExactlyOnceWith("user-1", "Secret123!");
+      expect(accounts.updateContact).toHaveBeenCalledExactlyOnceWith(
+        "user-1",
+        { phoneNumber: "+201009876543", phoneVerifiedAt: null },
+        tx,
+      );
+      expect(repository.updateProfile).not.toHaveBeenCalled();
+    });
+
+    it("checks the current password, then changes the email with its normalized form and clears its verified time", async () => {
+      const { service, tx, accounts } = setup();
+
+      await service.updateProfile("user-1", { email: "New@NileGrill.example.com", currentPassword: "Secret123!" });
+
+      expect(accounts.verifyPassword).toHaveBeenCalledExactlyOnceWith("user-1", "Secret123!");
+      expect(accounts.updateContact).toHaveBeenCalledExactlyOnceWith(
+        "user-1",
+        { email: "New@NileGrill.example.com", normalizedEmail: "new@nilegrill.example.com", emailVerifiedAt: null },
+        tx,
+      );
+    });
+
+    it("changes nothing on the account when the email differs only in case or the phone is the same", async () => {
+      const { service, accounts } = setup();
+
+      await service.updateProfile("user-1", {
+        email: "CONTACT@nilegrill.example.com",
+        phoneNumber: "+201234567890",
+        currentPassword: "Secret123!",
+      });
+
+      expect(accounts.verifyPassword).toHaveBeenCalledOnce();
+      expect(accounts.updateContact).not.toHaveBeenCalled();
+    });
+
+    it("throws InvalidCurrentPasswordError and opens no transaction when the current password is wrong", async () => {
+      const { service, db, accounts, repository } = setup();
+      accounts.verifyPassword.mockRejectedValue(new InvalidCurrentPasswordError());
+
+      await expect(
+        service.updateProfile("user-1", { phoneNumber: "+201009876543", currentPassword: "wrong" }),
+      ).rejects.toBeInstanceOf(InvalidCurrentPasswordError);
+      expect(db.transaction).not.toHaveBeenCalled();
+      expect(accounts.updateContact).not.toHaveBeenCalled();
+      expect(repository.updateProfile).not.toHaveBeenCalled();
+    });
+
+    it("rethrows a taken email from the contact write, so the transaction rolls back before the profile write", async () => {
+      const { service, accounts, repository } = setup();
+      accounts.updateContact.mockRejectedValue(new EmailAlreadyExistsError());
+
+      await expect(
+        service.updateProfile("user-1", { email: "taken@example.com", name: "New", currentPassword: "Secret123!" }),
+      ).rejects.toBeInstanceOf(EmailAlreadyExistsError);
+      expect(repository.updateProfile).not.toHaveBeenCalled();
+    });
+
+    it("throws RestaurantNotFoundError and writes nothing when the caller has no restaurant profile", async () => {
+      const { service, db, repository } = setup();
+      repository.findByUserId.mockResolvedValue(null);
+
+      await expect(service.updateProfile("user-1", { name: "New" })).rejects.toBeInstanceOf(RestaurantNotFoundError);
+      expect(db.transaction).not.toHaveBeenCalled();
+      expect(repository.updateProfile).not.toHaveBeenCalled();
+    });
+
+    it("throws RestaurantNotFoundError inside the transaction when the profile is gone after the write, so it rolls back", async () => {
+      const { service, repository } = setup();
+      repository.findByUserId.mockResolvedValueOnce(restaurantWithUser).mockResolvedValueOnce(null);
+
+      await expect(service.updateProfile("user-1", { name: "New" })).rejects.toBeInstanceOf(RestaurantNotFoundError);
+      expect(repository.updateProfile).toHaveBeenCalledOnce();
     });
   });
 });
