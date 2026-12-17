@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { nowTimestamp } from "../../common/timestamps.js";
 import { db as rootDb, type DbClient } from "../../prisma/db.js";
 import {
   BRANCH_AVAILABILITY_STATUSES,
@@ -7,11 +8,23 @@ import {
   type BranchWithCityRow,
   type NewBranch,
   type NewRestaurant,
+  type RestaurantProfileChanges,
   type RestaurantRow,
   type RestaurantWithUserRow,
 } from "./restaurants.types.js";
 
 const toNumeric = (value: number): BranchRow["latitude"] => String(value) as BranchRow["latitude"];
+
+const toAmount = (value: number): RestaurantRow["deliveryFee"] => String(value) as RestaurantRow["deliveryFee"];
+
+// Zod already enforced the VarChar length and the Numeric(10, 2) range; the casts only add Prisma's branded types.
+const toChangedColumns = (changes: RestaurantProfileChanges) => ({
+  ...(changes.name === undefined ? {} : { name: changes.name as RestaurantRow["name"] }),
+  ...(changes.description === undefined ? {} : { description: changes.description }),
+  ...(changes.minimumOrderAmount === undefined ? {} : { minimumOrderAmount: toAmount(changes.minimumOrderAmount) }),
+  ...(changes.deliveryFee === undefined ? {} : { deliveryFee: toAmount(changes.deliveryFee) }),
+  ...(changes.estimatedDeliveryTime === undefined ? {} : { estimatedDeliveryTime: changes.estimatedDeliveryTime }),
+});
 
 export class RestaurantsRepository {
   private readonly db: DbClient;
@@ -68,6 +81,13 @@ export class RestaurantsRepository {
       longitude: toNumeric(data.longitude),
       availabilityStatus: BRANCH_AVAILABILITY_STATUSES.closed,
       isActive: true,
+    });
+  }
+
+  async updateProfile(userId: string, changes: RestaurantProfileChanges, client: DbClient = this.db): Promise<void> {
+    await client.orm.public.Restaurant.where({ userId }).updateAndCount({
+      ...toChangedColumns(changes),
+      updatedAt: nowTimestamp(),
     });
   }
 

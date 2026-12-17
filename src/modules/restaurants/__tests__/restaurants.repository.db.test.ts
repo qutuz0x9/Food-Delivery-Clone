@@ -180,6 +180,42 @@ describe("RestaurantsRepository (database)", () => {
     });
   });
 
+  describe("updateProfile", () => {
+    it("writes only the sent fields and updated_at, and leaves other restaurants alone", async () => {
+      await withRollback(async (tx) => {
+        const userId = await createUser(tx);
+        const mine = await repository.createRestaurant({ userId, name: "Grill", description: "Old" }, tx);
+        const other = await repository.createRestaurant({ userId: await createUser(tx), name: "Other" }, tx);
+
+        await repository.updateProfile(userId, { minimumOrderAmount: 120.5, deliveryFee: 0, estimatedDeliveryTime: 40 }, tx);
+
+        const updated = await tx.orm.public.Restaurant.where({ id: mine.id }).first();
+        const untouched = await tx.orm.public.Restaurant.where({ id: other.id }).first();
+        expect(updated).toMatchObject({
+          name: "Grill",
+          description: "Old",
+          minimumOrderAmount: "120.50",
+          deliveryFee: "0.00",
+          estimatedDeliveryTime: 40,
+        });
+        expect(updated?.updatedAt).not.toBeNull();
+        expect(untouched?.updatedAt).toBeNull();
+      });
+    });
+
+    it("clears the description when it is set to null", async () => {
+      await withRollback(async (tx) => {
+        const userId = await createUser(tx);
+        const restaurant = await repository.createRestaurant({ userId, name: "Grill", description: "Old" }, tx);
+
+        await repository.updateProfile(userId, { name: "New Grill", description: null }, tx);
+
+        const updated = await tx.orm.public.Restaurant.where({ id: restaurant.id }).first();
+        expect(updated).toMatchObject({ name: "New Grill", description: null });
+      });
+    });
+  });
+
   describe("findByUserId", () => {
     it("returns the restaurant with its user's email and phone number only", async () => {
       await withRollback(async (tx) => {

@@ -60,6 +60,7 @@ const setup = () => {
   const driversRepository = new DriversRepository(db);
   const restaurantsRepository = new RestaurantsRepository(db);
   const citiesService = new CitiesService(new CitiesRepository(db));
+  const accountsService = new AccountsService(db, new AuthRepository(db), new PasswordHasher());
   const service = new AuthService(
     db,
     new AuthRepository(db),
@@ -68,9 +69,9 @@ const setup = () => {
       db,
       driversRepository,
       citiesService,
-      new AccountsService(db, new AuthRepository(db), new PasswordHasher()),
+      accountsService,
     ),
-    new RestaurantsService(restaurantsRepository, citiesService),
+    new RestaurantsService(db, restaurantsRepository, citiesService, accountsService),
     new PasswordHasher(),
     new TokenService({ accessSecret: "test-access-secret-at-least-32-chars!!", accessTtlSeconds: 900, refreshTtlDays: 7 }),
   );

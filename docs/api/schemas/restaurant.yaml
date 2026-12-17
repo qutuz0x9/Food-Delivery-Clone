@@ -749,7 +749,7 @@ RestaurantProfile:
     email:
       type: string
       format: email
-      description: Login email of the restaurant's user account. Not editable through the profile endpoint.
+      description: Login email of the restaurant's user account. Changed with `PATCH /restaurants/me` and the current password.
       example: contact@nilegrill.example.com
 
     logoUrl:
@@ -854,40 +854,62 @@ UpdateRestaurantProfileRequest:
   properties:
     name:
       type: string
+      minLength: 1
       maxLength: 150
-      description: Restaurant name.
+      description: Restaurant name. Trimmed; no control or invisible characters.
       example: Nile Grill House
 
     description:
       type: string
       nullable: true
-      description: Short description of the restaurant.
+      minLength: 1
+      maxLength: 1000
+      description: Short description of the restaurant, or `null` to clear it. Trimmed; no control or invisible characters (line breaks included).
       example: Authentic Egyptian grills, mezze, and fresh salads.
+
+    email:
+      type: string
+      format: email
+      maxLength: 254
+      description: New login email of the account. Must be unique across all accounts, ignoring case. Needs `currentPassword`.
+      example: orders@nilegrill.example.com
 
     phoneNumber:
       type: string
-      description: New phone number of the account. Must be unique across all accounts.
+      pattern: '^\+[1-9]\d{7,14}$'
+      description: New phone number of the account in E.164 format. Must be unique across all accounts. Needs `currentPassword`.
       example: "+201234567890"
 
     minimumOrderAmount:
       type: number
       format: double
       minimum: 0
-      description: Minimum order amount accepted by the restaurant.
+      maximum: 99999999.99
+      description: Minimum order amount accepted by the restaurant, with at most 2 decimals.
       example: 120
 
     deliveryFee:
       type: number
       format: double
       minimum: 0
-      description: Delivery fee charged by the restaurant.
+      maximum: 99999999.99
+      description: Delivery fee charged by the restaurant, with at most 2 decimals.
       example: 30
 
     estimatedDeliveryTime:
       type: integer
       minimum: 0
-      description: Estimated delivery time, in minutes.
+      maximum: 2147483647
+      description: Estimated delivery time, in whole minutes.
       example: 40
+
+    currentPassword:
+      type: string
+      format: password
+      minLength: 1
+      maxLength: 128
+      description: Required when `email` or `phoneNumber` is sent.
+      example: StrongPassword123!
 
 UpdateRestaurantProfileResponse:
   type: object
@@ -1550,6 +1572,8 @@ ChangePasswordRestaurantRequest:
     currentPassword:
       type: string
       format: password
+      minLength: 1
+      maxLength: 128
       description: The restaurant's current password.
       example: StrongPassword123!
 
@@ -1557,14 +1581,14 @@ ChangePasswordRestaurantRequest:
       type: string
       format: password
       minLength: 8
-      description: New account password.
+      maxLength: 128
+      description: New account password. Must differ from the current one.
       example: NewStrongPassword123!
 
     confirmPassword:
       type: string
       format: password
-      minLength: 8
-      description: Must match `newPassword` exactly.
+      description: Must match `newPassword` exactly (`400` on `confirmPassword` otherwise), so it has the same length limits.
       example: NewStrongPassword123!
 
 ChangePasswordRestaurantResponse:

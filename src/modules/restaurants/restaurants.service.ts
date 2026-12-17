@@ -1,21 +1,57 @@
-import type { DbClient } from "../../prisma/db.js";
+import type { DbClient, TransactionRunner } from "../../prisma/db.js";
+import type { AccountsService, UserContactChanges } from "../auth/index.js";
 import type { CitiesService } from "../cities/index.js";
-import { BranchCityNotAvailableError } from "./restaurants.errors.js";
+import { BranchCityNotAvailableError, RestaurantNotFoundError } from "./restaurants.errors.js";
 import { toRestaurantBranchResponse, toRestaurantProfileResponse } from "./restaurants.mapper.js";
 import type { RestaurantsRepository } from "./restaurants.repository.js";
 import type {
   NewRestaurantProfile,
   RegisteredRestaurantResponse,
+  RestaurantProfileChanges,
   RestaurantProfileResponse,
+  RestaurantUser,
 } from "./restaurants.types.js";
+import type { UpdateRestaurantProfileInput } from "./restaurants.validation.js";
+
+const emailChanges = (email: string | undefined, currentEmail: string): UserContactChanges =>
+  email === undefined || email.toLowerCase() === currentEmail.toLowerCase()
+    ? {}
+    : { email, normalizedEmail: email.toLowerCase(), emailVerifiedAt: null };
+
+const phoneChanges = (phoneNumber: string | undefined, currentPhoneNumber: string): UserContactChanges =>
+  phoneNumber === undefined || phoneNumber === currentPhoneNumber ? {} : { phoneNumber, phoneVerifiedAt: null };
+
+const toContactChanges = (input: UpdateRestaurantProfileInput, current: RestaurantUser): UserContactChanges => ({
+  ...emailChanges(input.email, current.email),
+  ...phoneChanges(input.phoneNumber, current.phoneNumber),
+});
+
+const toProfileChanges = (input: UpdateRestaurantProfileInput): RestaurantProfileChanges => ({
+  ...(input.name === undefined ? {} : { name: input.name }),
+  ...(input.description === undefined ? {} : { description: input.description }),
+  ...(input.minimumOrderAmount === undefined ? {} : { minimumOrderAmount: input.minimumOrderAmount }),
+  ...(input.deliveryFee === undefined ? {} : { deliveryFee: input.deliveryFee }),
+  ...(input.estimatedDeliveryTime === undefined ? {} : { estimatedDeliveryTime: input.estimatedDeliveryTime }),
+});
+
+const hasChanges = (changes: object): boolean => Object.keys(changes).length > 0;
 
 export class RestaurantsService {
+  private readonly db: TransactionRunner;
   private readonly restaurantsRepository: RestaurantsRepository;
   private readonly citiesService: CitiesService;
+  private readonly accountsService: AccountsService;
 
-  constructor(restaurantsRepository: RestaurantsRepository, citiesService: CitiesService) {
+  constructor(
+    db: TransactionRunner,
+    restaurantsRepository: RestaurantsRepository,
+    citiesService: CitiesService,
+    accountsService: AccountsService,
+  ) {
+    this.db = db;
     this.restaurantsRepository = restaurantsRepository;
     this.citiesService = citiesService;
+    this.accountsService = accountsService;
   }
 
   async listPublicCuisines(): Promise<string[]> {
@@ -55,5 +91,31 @@ export class RestaurantsService {
       restaurant.user,
       branches.flatMap((branch) => (branch.city === null ? [] : [toRestaurantBranchResponse(branch, branch.city)])),
     );
+  }
+
+  async getProfile(userId: string): Promise<RestaurantProfileResponse> {
+    const profile = await this.findProfileByUserId(userId);
+    if (!profile) throw new RestaurantNotFoundError();
+    return profile;
+  }
+
+  async updateProfile(userId: string, input: UpdateRestaurantProfileInput): Promise<RestaurantProfileResponse> {
+    const current = await this.restaurantsRepository.findByUserId(userId);
+    if (!current?.user) throw new RestaurantNotFoundError();
+
+    if (input.email !== undefined || input.phoneNumber !== undefined) {
+      await this.accountsService.verifyPassword(userId, input.currentPassword ?? "");
+    }
+
+    const contactChanges = toContactChanges(input, current.user);
+    const profileChanges = toProfileChanges(input);
+
+    return this.db.transaction(async (tx) => {
+      if (hasChanges(contactChanges)) await this.accountsService.updateContact(userId, contactChanges, tx);
+      if (hasChanges(profileChanges)) await this.restaurantsRepository.updateProfile(userId, profileChanges, tx);
+      const updated = await this.findProfileByUserId(userId, tx);
+      if (!updated) throw new RestaurantNotFoundError();
+      return updated;
+    });
   }
 }
