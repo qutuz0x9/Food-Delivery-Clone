@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ROLE_NAMES } from "../auth.types.js";
 import {
   accessTokenClaimsSchema,
   changePasswordSchema,
   loginCustomerSchema,
+  loginDriverSchema,
   registerCustomerSchema,
+  registerDriverSchema,
 } from "../auth.validation.js";
 
 const valid = {
@@ -189,6 +191,192 @@ describe("changePasswordSchema", () => {
     expect(result.success).toBe(false);
     expect(result.error?.issues.map((issue) => ({ path: issue.path, message: issue.message }))).toStrictEqual([
       { path: ["confirmPassword"], message: "Passwords do not match" },
+    ]);
+  });
+});
+
+const validVehicle = {
+  vehicleType: "motorcycle",
+  brand: "Honda",
+  model: "CB125",
+  color: "Red",
+  plateNumber: "ABC 1234",
+  manufactureYear: 2021,
+  insuranceExpiryDate: "2027-12-31",
+};
+
+const validDriver = {
+  email: "Omar.Hassan@Example.com",
+  password: "StrongPassword123!",
+  phoneNumber: "+201001234567",
+  firstName: "Omar",
+  lastName: "Hassan",
+  dateOfBirth: "1992-04-18",
+  nationalId: "29204180101234",
+  licenseNumber: "LIC-559213",
+  licenseExpiryDate: "2027-08-30",
+  workingCityId: "5e2a9c14-7b3d-4f68-8a01-9c4d6e8f0b21",
+  vehicle: validVehicle,
+};
+
+const failedDriverFields = (body: unknown): string[] => {
+  const result = registerDriverSchema.safeParse(body);
+  return result.success ? [] : [...new Set(result.error.issues.map((issue) => issue.path.join(".")))];
+};
+
+const withVehicle = (changes: Record<string, unknown>) => ({ ...validDriver, vehicle: { ...validVehicle, ...changes } });
+
+describe("registerDriverSchema", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-17T12:00:00Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("accepts a valid body", () => {
+    expect(failedDriverFields(validDriver)).toEqual([]);
+  });
+
+  it("accepts a vehicle with only its required fields", () => {
+    expect(failedDriverFields({ ...validDriver, vehicle: { vehicleType: "car", brand: "Kia", model: "Rio" } })).toEqual([]);
+  });
+
+  it("accepts null for every optional vehicle field", () => {
+    const body = withVehicle({ color: null, plateNumber: null, manufactureYear: null, insuranceExpiryDate: null });
+
+    expect(failedDriverFields(body)).toEqual([]);
+  });
+
+  it("trims the text fields, keeps the email's case and doesn't touch the password", () => {
+    const result = registerDriverSchema.parse({
+      ...validDriver,
+      email: " Omar.Hassan@Example.com ",
+      password: " StrongPassword123! ",
+      firstName: " Omar ",
+      nationalId: " 29204180101234 ",
+      licenseNumber: " LIC-559213 ",
+      vehicle: { ...validVehicle, brand: " Honda ", plateNumber: " ABC 1234 " },
+    });
+
+    expect(result).toStrictEqual({ ...validDriver, password: " StrongPassword123! " });
+  });
+
+  it("rejects a body with every field missing", () => {
+    expect(failedDriverFields({}).sort()).toEqual([
+      "dateOfBirth",
+      "email",
+      "firstName",
+      "lastName",
+      "licenseExpiryDate",
+      "licenseNumber",
+      "nationalId",
+      "password",
+      "phoneNumber",
+      "vehicle",
+      "workingCityId",
+    ]);
+  });
+
+  it("rejects a vehicle with its required fields missing", () => {
+    expect(failedDriverFields({ ...validDriver, vehicle: {} }).sort()).toEqual([
+      "vehicle.brand",
+      "vehicle.model",
+      "vehicle.vehicleType",
+    ]);
+  });
+
+  it("rejects an invalid email, phone number or password", () => {
+    expect(failedDriverFields({ ...validDriver, email: "not-an-email" })).toEqual(["email"]);
+    expect(failedDriverFields({ ...validDriver, phoneNumber: "01001234567" })).toEqual(["phoneNumber"]);
+    expect(failedDriverFields({ ...validDriver, password: "Short1!" })).toEqual(["password"]);
+  });
+
+  it.each([
+    ["firstName", 100],
+    ["lastName", 100],
+    ["nationalId", 30],
+    ["licenseNumber", 50],
+  ])("accepts %s at %i characters and rejects one more", (field, max) => {
+    expect(failedDriverFields({ ...validDriver, [field]: "a".repeat(max) })).toEqual([]);
+    expect(failedDriverFields({ ...validDriver, [field]: "a".repeat(max + 1) })).toEqual([field]);
+  });
+
+  it.each(["firstName", "lastName", "nationalId", "licenseNumber"])("rejects %s when blank after trimming", (field) => {
+    expect(failedDriverFields({ ...validDriver, [field]: "   " })).toEqual([field]);
+  });
+
+  it.each([
+    ["brand", 100],
+    ["model", 100],
+    ["color", 50],
+    ["plateNumber", 30],
+  ])("accepts vehicle.%s at %i characters and rejects one more", (field, max) => {
+    expect(failedDriverFields(withVehicle({ [field]: "a".repeat(max) }))).toEqual([]);
+    expect(failedDriverFields(withVehicle({ [field]: "a".repeat(max + 1) }))).toEqual([`vehicle.${field}`]);
+  });
+
+  it.each(["brand", "model", "color", "plateNumber"])("rejects vehicle.%s when blank after trimming", (field) => {
+    expect(failedDriverFields(withVehicle({ [field]: "  " }))).toEqual([`vehicle.${field}`]);
+  });
+
+  it("rejects a vehicle type outside the contract's enum", () => {
+    expect(failedDriverFields(withVehicle({ vehicleType: "boat" }))).toEqual(["vehicle.vehicleType"]);
+  });
+
+  it("accepts a manufacture year from 1900 to next year and rejects the years around them", () => {
+    expect(failedDriverFields(withVehicle({ manufactureYear: 1900 }))).toEqual([]);
+    expect(failedDriverFields(withVehicle({ manufactureYear: 2027 }))).toEqual([]);
+    expect(failedDriverFields(withVehicle({ manufactureYear: 1899 }))).toEqual(["vehicle.manufactureYear"]);
+    expect(failedDriverFields(withVehicle({ manufactureYear: 2028 }))).toEqual(["vehicle.manufactureYear"]);
+  });
+
+  it("rejects a manufacture year that isn't a whole number", () => {
+    expect(failedDriverFields(withVehicle({ manufactureYear: 2020.5 }))).toEqual(["vehicle.manufactureYear"]);
+    expect(failedDriverFields(withVehicle({ manufactureYear: "2020" }))).toEqual(["vehicle.manufactureYear"]);
+  });
+
+  it("accepts today as the date of birth and rejects tomorrow", () => {
+    expect(failedDriverFields({ ...validDriver, dateOfBirth: "2026-12-17" })).toEqual([]);
+    expect(failedDriverFields({ ...validDriver, dateOfBirth: "2026-12-18" })).toEqual(["dateOfBirth"]);
+  });
+
+  it("accepts an expired licence or insurance date, because the admin review decides", () => {
+    const body = { ...withVehicle({ insuranceExpiryDate: "2020-01-01" }), licenseExpiryDate: "2020-01-01" };
+
+    expect(failedDriverFields(body)).toEqual([]);
+  });
+
+  it.each(["dateOfBirth", "licenseExpiryDate"])("rejects %s when it isn't a real YYYY-MM-DD date", (field) => {
+    expect(failedDriverFields({ ...validDriver, [field]: "2026-02-30" })).toEqual([field]);
+    expect(failedDriverFields({ ...validDriver, [field]: "18/04/1992" })).toEqual([field]);
+  });
+
+  it("rejects an insurance expiry date that isn't a real YYYY-MM-DD date", () => {
+    expect(failedDriverFields(withVehicle({ insuranceExpiryDate: "2027-13-01" }))).toEqual(["vehicle.insuranceExpiryDate"]);
+  });
+
+  it("rejects a working city id that isn't a UUID", () => {
+    expect(failedDriverFields({ ...validDriver, workingCityId: "cairo" })).toEqual(["workingCityId"]);
+  });
+});
+
+describe("loginDriverSchema", () => {
+  it("accepts a valid body and trims the email", () => {
+    expect(loginDriverSchema.parse({ email: " omar@example.com ", password: "x" })).toStrictEqual({
+      email: "omar@example.com",
+      password: "x",
+    });
+  });
+
+  it("rejects a missing or empty password and an invalid email", () => {
+    const result = loginDriverSchema.safeParse({ email: "nope", password: "" });
+
+    expect(result.success ? [] : result.error.issues.map((issue) => issue.path.join(".")).sort()).toEqual([
+      "email",
+      "password",
     ]);
   });
 });

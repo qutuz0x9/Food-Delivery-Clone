@@ -45,6 +45,15 @@ ValidationError:
               code: VALIDATION_ERROR
               fields:
                 cityId: City not found or not active
+        workingCityNotAvailable:
+          summary: A driver's `workingCityId` is unknown or the city is not active
+          value:
+            success: false
+            message: Validation failed
+            error:
+              code: VALIDATION_ERROR
+              fields:
+                workingCityId: City not found or not active
         invalidCurrentPassword:
           summary: The current password sent to confirm a sensitive change is wrong
           value:

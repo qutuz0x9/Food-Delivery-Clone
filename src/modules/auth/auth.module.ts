@@ -6,10 +6,13 @@ import { createRateLimiter } from "../../middlewares/rate-limit.js";
 import { db } from "../../prisma/db.js";
 import { refreshCookie } from "./accounts.module.js";
 import { customersService } from "../customers/index.js";
+import { driversService } from "../drivers/index.js";
 import { AuthRepository } from "./auth.repository.js";
 import { AuthService } from "./auth.service.js";
 import { CustomerAuthController } from "./controllers/customer.controller.js";
+import { DriverAuthController } from "./controllers/driver.controller.js";
 import { buildCustomerAuthRouter } from "./routes/customer.routes.js";
+import { buildDriverAuthRouter } from "./routes/driver.routes.js";
 import { TokenService, type TokenConfig } from "./token.service.js";
 
 const tokenConfig: TokenConfig = {
@@ -23,6 +26,7 @@ const authService = new AuthService(
   db,
   new AuthRepository(db),
   customersService,
+  driversService,
   new PasswordHasher(),
   tokenService,
 );
@@ -31,8 +35,13 @@ const authService = new AuthService(
 export const authenticate = createAuthenticate(authService);
 
 const customerController = new CustomerAuthController(authService, refreshCookie);
+const driverController = new DriverAuthController(authService, refreshCookie);
 
+// One limiter for every login route, so switching routes doesn't give an attacker more attempts.
 const loginLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, limit: 10 });
 
 export const authRouter = Router();
 authRouter.use(buildCustomerAuthRouter(customerController, loginLimiter));
+// Each 409 names the taken national id, licence or plate and rolls everything back, so unlimited tries could probe them.
+const driverRegisterLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, limit: 5 });
+authRouter.use(buildDriverAuthRouter(driverController, loginLimiter, driverRegisterLimiter));

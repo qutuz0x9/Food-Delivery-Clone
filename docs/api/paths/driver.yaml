@@ -10,7 +10,11 @@ registerDriver:
 
       The registration validates the supplied information, verifies that the email, phone number, national id, licence number and vehicle plate are unique (`409` if one is taken), creates the user identity, the driver profile and the driver's first vehicle. The driver starts `pending` and `offline`: until an administrator approves the account the driver can log in, edit the profile and upload documents, but cannot go available or receive delivery requests.
 
-      The working city must be an active city (`GET /cities`).
+      The working city must be an active city (`GET /cities`); an unknown or inactive `workingCityId` answers `400` on that field.
+
+      All four rows (`users`, the Driver role in `user_roles`, `drivers` and `driver_vehicles`) are written in one transaction, so a conflict on any of them saves nothing. Registration issues no tokens: the driver logs in next (`POST /auth/login/driver`).
+
+      Each IP address may register 5 times an hour (a limit of its own, apart from login); the next attempt gets `429` with a `Retry-After` header.
 
     operationId: registerDriver
 
@@ -149,7 +153,7 @@ registerDriver:
                   email: omar.hassan@example.com
                   phoneNumber: "+201001234567"
                   dateOfBirth: "1992-04-18"
-                  profileImageUrl: https://cdn.example.com/drivers/omar/profile.jpg
+                  profileImageUrl: null
                   nationalId: "29204180101234"
                   licenseNumber: LIC-559213
                   licenseExpiryDate: "2027-08-30"
@@ -159,8 +163,8 @@ registerDriver:
                     country: Egypt
                   status: pending
                   availabilityStatus: offline
-                  rating: 4.8
-                  totalDeliveries: 312
+                  rating: 0
+                  totalDeliveries: 0
                   vehicle:
                     id: cbc5f999-4a36-5ffc-8f59-e683862a1bb7
                     vehicleType: motorcycle
@@ -173,13 +177,16 @@ registerDriver:
                     isActive: true
                     createdAt: "2024-01-10T09:00:00.000Z"
                   createdAt: "2024-01-10T09:00:00.000Z"
-                  updatedAt: "2024-02-01T09:00:00.000Z"
+                  updatedAt: "2024-01-10T09:00:00.000Z"
 
       "400":
         $ref: "../responses/common.yaml#/ValidationError"
 
       "409":
         $ref: "../responses/common.yaml#/Conflict"
+
+      "429":
+        $ref: "../responses/common.yaml#/TooManyRequests"
 
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"
@@ -196,7 +203,11 @@ loginDriver:
 
       On success, issues a JWT access token in the response body and a refresh token in an `HttpOnly` cookie (`Set-Cookie`); the refresh token is never returned in the body. A driver may log in while still `pending` approval.
 
-      Only accounts whose `account_status` is `active` can log in. A `suspended`, `locked` or `inactive` account is rejected with `403`, and only after the email and password have been verified, so the response does not reveal whether an email is registered.
+      An unknown email, a soft-deleted account, a wrong password and an account with no driver profile all get the same `401 INVALID_CREDENTIALS`, so nobody can test which emails are registered or which accounts are drivers.
+
+      Only accounts whose `account_status` is `active` can log in. A `suspended`, `locked` or `inactive` account is rejected with `403`, and only after the email, the password and the driver profile have been verified, so the response does not reveal whether an email is registered. `driver_status` is not checked here.
+
+      Each IP address may try 10 times every 15 minutes, shared with `POST /auth/login/customer`; the next attempt gets `429` with a `Retry-After` header.
 
     operationId: loginDriver
 
@@ -233,7 +244,7 @@ loginDriver:
         headers:
           Set-Cookie:
             description: |
-              Sets the `refreshToken` cookie. It is `HttpOnly`, `Secure` and `SameSite=Strict`, so scripts cannot read it
+              Sets the `refreshToken` cookie. It is `HttpOnly`, `Secure` (in production) and `SameSite=Strict`, so scripts cannot read it
               and the browser sends it back on its own. It is never returned in the response body.
             schema:
               type: string
@@ -288,6 +299,9 @@ loginDriver:
 
       "403":
         $ref: "../responses/common.yaml#/Forbidden"
+
+      "429":
+        $ref: "../responses/common.yaml#/TooManyRequests"
 
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"

@@ -1,0 +1,50 @@
+import { parseUtcTimestamp } from "../../common/timestamps.js";
+import type {
+  DriverCity,
+  DriverProfileResponse,
+  DriverRow,
+  DriverUser,
+  DriverVehicleResponse,
+  DriverVehicleRow,
+} from "./drivers.types.js";
+
+const toIsoString = (timestamp: string): string => parseUtcTimestamp(timestamp).toISOString();
+
+export const toDriverVehicleResponse = (vehicle: DriverVehicleRow): DriverVehicleResponse => ({
+  id: vehicle.id,
+  vehicleType: vehicle.vehicleType,
+  brand: vehicle.brand,
+  model: vehicle.model,
+  color: vehicle.color,
+  plateNumber: vehicle.plateNumber,
+  manufactureYear: vehicle.manufactureYear,
+  insuranceExpiryDate: vehicle.insuranceExpiryDate,
+  isActive: vehicle.isActive,
+  createdAt: toIsoString(vehicle.createdAt),
+});
+
+export const toDriverProfileResponse = (
+  driver: DriverRow,
+  user: DriverUser,
+  city: DriverCity,
+  vehicle: DriverVehicleRow | null,
+): DriverProfileResponse => ({
+  id: driver.id,
+  firstName: driver.firstName,
+  lastName: driver.lastName,
+  email: user.email,
+  phoneNumber: user.phoneNumber,
+  dateOfBirth: driver.dateOfBirth,
+  profileImageUrl: driver.profileImageUrl,
+  nationalId: driver.nationalId,
+  licenseNumber: driver.licenseNumber,
+  licenseExpiryDate: driver.licenseExpiryDate,
+  workingCity: { id: city.id, name: city.name, country: city.country },
+  status: driver.status,
+  availabilityStatus: driver.availabilityStatus,
+  rating: Number(driver.rating ?? 0),
+  totalDeliveries: driver.totalDeliveries ?? 0,
+  vehicle: vehicle === null ? null : toDriverVehicleResponse(vehicle),
+  createdAt: toIsoString(driver.createdAt),
+  updatedAt: toIsoString(driver.updatedAt),
+});

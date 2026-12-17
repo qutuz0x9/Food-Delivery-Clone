@@ -1,0 +1,99 @@
+import { randomUUID } from "node:crypto";
+import type { DbClient } from "../../prisma/db.js";
+import { LicenseNumberInUseError, NationalIdInUseError, PlateNumberInUseError } from "./drivers.errors.js";
+import {
+  DRIVER_AVAILABILITY_STATUSES,
+  DRIVER_STATUSES,
+  type DriverRow,
+  type DriverVehicleRow,
+  type DriverWithRelationsRow,
+  type NewDriverProfile,
+  type NewVehicle,
+} from "./drivers.types.js";
+
+const uniqueViolationConstraint = (error: unknown): string | null => {
+  if (typeof error !== "object" || error === null) return null;
+  const { sqlState, constraint } = error as { sqlState?: unknown; constraint?: unknown };
+  return sqlState === "23505" && typeof constraint === "string" ? constraint : null;
+};
+
+const toDriverConflict = (error: unknown): unknown => {
+  const constraint = uniqueViolationConstraint(error);
+  if (constraint === "drivers_national_id_key") return new NationalIdInUseError();
+  if (constraint === "drivers_license_number_key") return new LicenseNumberInUseError();
+  if (constraint === "driver_vehicles_plate_number_key") return new PlateNumberInUseError();
+  return error;
+};
+
+export type NewDriver = Omit<NewDriverProfile, "vehicle">;
+
+// Zod already enforced the VarChar lengths; the casts only add Prisma's branded column types.
+const toDriverColumns = (data: NewDriver) => ({
+  userId: data.userId,
+  firstName: data.firstName as DriverRow["firstName"],
+  lastName: data.lastName as DriverRow["lastName"],
+  dateOfBirth: data.dateOfBirth as DriverRow["dateOfBirth"],
+  nationalId: data.nationalId as DriverRow["nationalId"],
+  licenseNumber: data.licenseNumber as DriverRow["licenseNumber"],
+  licenseExpiryDate: data.licenseExpiryDate as DriverRow["licenseExpiryDate"],
+  workingCityId: data.workingCityId,
+});
+
+const toVehicleColumns = (data: NewVehicle) => ({
+  vehicleType: data.vehicleType,
+  brand: data.brand as DriverVehicleRow["brand"],
+  model: data.model as DriverVehicleRow["model"],
+  color: (data.color ?? null) as DriverVehicleRow["color"],
+  plateNumber: (data.plateNumber ?? null) as DriverVehicleRow["plateNumber"],
+  manufactureYear: data.manufactureYear ?? null,
+  insuranceExpiryDate: (data.insuranceExpiryDate ?? null) as DriverVehicleRow["insuranceExpiryDate"],
+});
+
+export class DriversRepository {
+  private readonly db: DbClient;
+
+  constructor(db: DbClient) {
+    this.db = db;
+  }
+
+  async createDriver(data: NewDriver, client: DbClient = this.db): Promise<DriverRow> {
+    try {
+      // drivers.id has no database default.
+      return await client.orm.public.Driver.create({
+        id: randomUUID(),
+        ...toDriverColumns(data),
+        status: DRIVER_STATUSES.pending,
+        availabilityStatus: DRIVER_AVAILABILITY_STATUSES.offline,
+      });
+    } catch (error) {
+      throw toDriverConflict(error);
+    }
+  }
+
+  async createVehicle(driverId: string, data: NewVehicle, client: DbClient = this.db): Promise<DriverVehicleRow> {
+    try {
+      return await client.orm.public.DriverVehicle.create({
+        id: randomUUID(),
+        driverId,
+        ...toVehicleColumns(data),
+        isActive: true,
+      });
+    } catch (error) {
+      throw toDriverConflict(error);
+    }
+  }
+
+  async findByUserId(userId: string, client: DbClient = this.db): Promise<DriverWithRelationsRow | null> {
+    const driver = await client.orm.public.Driver.where({ userId })
+      .where((d) => d.user.some((user) => user.deletedAt.isNull()))
+      .include("user", (user) => user.select("email", "phoneNumber"))
+      .include("workingCity", (city) => city.select("id", "name", "country"))
+      .first();
+    return driver;
+  }
+
+  async findActiveVehicle(driverId: string, client: DbClient = this.db): Promise<DriverVehicleRow | null> {
+    const vehicle = await client.orm.public.DriverVehicle.where({ driverId, isActive: true }).first();
+    return vehicle;
+  }
+}

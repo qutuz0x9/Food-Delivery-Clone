@@ -6,6 +6,12 @@ import type {
   CustomerProfile,
   CustomersService,
 } from "../../customers/index.js";
+import { WorkingCityNotAvailableError } from "../../drivers/drivers.errors.js";
+import type {
+  DriverProfileResponse,
+  DriversService,
+  NewDriverProfile,
+} from "../../drivers/index.js";
 import {
   AccessTokenExpiredError,
   AccountNotActiveError,
@@ -33,7 +39,9 @@ import {
 } from "../auth.types.js";
 import type {
   LoginCustomerInput,
+  LoginDriverInput,
   RegisterCustomerInput,
+  RegisterDriverInput,
 } from "../auth.validation.js";
 import type { AccessTokenClaims, TokenService } from "../token.service.js";
 
@@ -71,6 +79,27 @@ const profile = {
   createdAt: "2026-10-19 10:00:00",
   updatedAt: null,
 } as CustomerProfile;
+
+const driverProfile: DriverProfileResponse = {
+  id: "driver-1",
+  firstName: "Omar",
+  lastName: "Hassan",
+  email: "omar@example.com",
+  phoneNumber: "+201001234567",
+  dateOfBirth: "1992-04-18",
+  profileImageUrl: null,
+  nationalId: "29204180101234",
+  licenseNumber: "LIC-559213",
+  licenseExpiryDate: "2027-08-30",
+  workingCity: { id: "city-1", name: "Cairo", country: "Egypt" },
+  status: "pending",
+  availabilityStatus: "offline",
+  rating: 0,
+  totalDeliveries: 0,
+  vehicle: null,
+  createdAt: "2026-12-17T10:00:00.000Z",
+  updatedAt: "2026-12-17T10:00:00.000Z",
+};
 
 const refreshToken: IssuedRefreshToken = {
   id: "token-new",
@@ -159,6 +188,21 @@ const setup = () => {
       async (_userId: string): Promise<CustomerProfile | null> => profile,
     ),
   };
+  const drivers = {
+    assertWorkingCityAvailable: vi.fn(
+      async (_cityId: string): Promise<void> => undefined,
+    ),
+    createProfile: vi.fn(
+      async (
+        _input: NewDriverProfile,
+        _client: unknown,
+      ): Promise<DriverProfileResponse> => driverProfile,
+    ),
+    findProfileByUserId: vi.fn(
+      async (_userId: string): Promise<DriverProfileResponse | null> =>
+        driverProfile,
+    ),
+  };
   const hasher = {
     hash: vi.fn(async () => "hashed-password"),
     verify: vi.fn(
@@ -179,10 +223,20 @@ const setup = () => {
     db as unknown as TransactionRunner,
     authRepository as unknown as AuthRepository,
     customers as unknown as CustomersService,
+    drivers as unknown as DriversService,
     hasher as unknown as PasswordHasher,
     tokens as unknown as TokenService,
   );
-  return { service, tx, db, authRepository, customers, hasher, tokens };
+  return {
+    service,
+    tx,
+    db,
+    authRepository,
+    customers,
+    drivers,
+    hasher,
+    tokens,
+  };
 };
 
 describe("AuthService", () => {
@@ -444,6 +498,311 @@ describe("AuthService", () => {
       );
       expectNothingIssued(fakes);
     });
+  });
+
+  describe("registerDriver", () => {
+    const driverInput: RegisterDriverInput = {
+      email: "Omar@Example.com",
+      password: "StrongPassword123!",
+      phoneNumber: "+201001234567",
+      firstName: "Omar",
+      lastName: "Hassan",
+      dateOfBirth: "1992-04-18",
+      nationalId: "29204180101234",
+      licenseNumber: "LIC-559213",
+      licenseExpiryDate: "2027-08-30",
+      workingCityId: "city-1",
+      vehicle: { vehicleType: "motorcycle", brand: "Honda", model: "CB125" },
+    };
+
+    const expectNothingWritten = (fakes: ReturnType<typeof setup>): void => {
+      expect(fakes.hasher.hash).not.toHaveBeenCalled();
+      expect(fakes.db.transaction).not.toHaveBeenCalled();
+      expect(fakes.authRepository.createUser).not.toHaveBeenCalled();
+      expect(fakes.drivers.createProfile).not.toHaveBeenCalled();
+    };
+
+    it("creates the user, the Driver role and the profile in one transaction and returns the profile", async () => {
+      const { service, tx, db, authRepository, drivers } = setup();
+      authRepository.findRoleIdByName.mockResolvedValue("role-driver");
+
+      const result = await service.registerDriver(driverInput);
+
+      expect(result).toStrictEqual({ driver: driverProfile });
+      expect(db.transaction).toHaveBeenCalledTimes(1);
+      expect(authRepository.findRoleIdByName).toHaveBeenCalledExactlyOnceWith(
+        ROLE_NAMES.driver,
+      );
+      expect(authRepository.createUser).toHaveBeenCalledExactlyOnceWith(
+        {
+          email: "Omar@Example.com",
+          normalizedEmail: "omar@example.com",
+          passwordHash: "hashed-password",
+          phoneNumber: "+201001234567",
+        },
+        tx,
+      );
+      expect(authRepository.assignRole).toHaveBeenCalledExactlyOnceWith(
+        "user-1",
+        "role-driver",
+        tx,
+      );
+      expect(drivers.createProfile).toHaveBeenCalledExactlyOnceWith(
+        {
+          userId: "user-1",
+          firstName: "Omar",
+          lastName: "Hassan",
+          dateOfBirth: "1992-04-18",
+          nationalId: "29204180101234",
+          licenseNumber: "LIC-559213",
+          licenseExpiryDate: "2027-08-30",
+          workingCityId: "city-1",
+          vehicle: {
+            vehicleType: "motorcycle",
+            brand: "Honda",
+            model: "CB125",
+          },
+        },
+        tx,
+      );
+    });
+
+    it("issues no tokens, because the driver logs in after registering", async () => {
+      const { service, authRepository, tokens } = setup();
+
+      await service.registerDriver(driverInput);
+
+      expect(authRepository.createRefreshToken).not.toHaveBeenCalled();
+      expect(tokens.createRefreshToken).not.toHaveBeenCalled();
+      expect(tokens.signAccessToken).not.toHaveBeenCalled();
+    });
+
+    it("stores a hash of the password, never the plain password", async () => {
+      const { service, hasher } = setup();
+
+      await service.registerDriver(driverInput);
+
+      expect(hasher.hash).toHaveBeenCalledExactlyOnceWith("StrongPassword123!");
+    });
+
+    it("throws EmailAlreadyExistsError and writes nothing when the email is taken", async () => {
+      const fakes = setup();
+      fakes.authRepository.findUserByNormalizedEmail.mockResolvedValue(
+        createdUser,
+      );
+
+      await expect(
+        fakes.service.registerDriver(driverInput),
+      ).rejects.toBeInstanceOf(EmailAlreadyExistsError);
+      expect(
+        fakes.authRepository.findUserByNormalizedEmail,
+      ).toHaveBeenCalledExactlyOnceWith("omar@example.com");
+      expectNothingWritten(fakes);
+    });
+
+    it("throws PhoneNumberInUseError and writes nothing when the phone number is taken", async () => {
+      const fakes = setup();
+      fakes.authRepository.findUserByPhoneNumber.mockResolvedValue(
+        createdUser,
+      );
+
+      await expect(
+        fakes.service.registerDriver(driverInput),
+      ).rejects.toBeInstanceOf(PhoneNumberInUseError);
+      expectNothingWritten(fakes);
+    });
+
+    it("throws WorkingCityNotAvailableError and writes nothing when the city is unknown or inactive", async () => {
+      const fakes = setup();
+      fakes.drivers.assertWorkingCityAvailable.mockRejectedValue(
+        new WorkingCityNotAvailableError(),
+      );
+
+      await expect(
+        fakes.service.registerDriver(driverInput),
+      ).rejects.toBeInstanceOf(WorkingCityNotAvailableError);
+      expect(
+        fakes.drivers.assertWorkingCityAvailable,
+      ).toHaveBeenCalledExactlyOnceWith("city-1");
+      expectNothingWritten(fakes);
+    });
+
+    it("fails with a plain (500) error and writes nothing when the Driver role is missing", async () => {
+      const fakes = setup();
+      fakes.authRepository.findRoleIdByName.mockResolvedValue(null);
+
+      await expect(fakes.service.registerDriver(driverInput)).rejects.toThrow(
+        'Role "Driver" is missing',
+      );
+      expectNothingWritten(fakes);
+    });
+
+    it("rethrows a conflict from the profile write, so the transaction rolls back", async () => {
+      const { service, drivers } = setup();
+      const conflict = new PhoneNumberInUseError();
+      drivers.createProfile.mockRejectedValue(conflict);
+
+      await expect(service.registerDriver(driverInput)).rejects.toBe(conflict);
+    });
+  });
+
+  describe("loginDriver", () => {
+    const loginInput: LoginDriverInput = {
+      email: "Omar@Example.com",
+      password: "StrongPassword123!",
+    };
+    const asUser = (overrides: Partial<UserRow>): UserRow =>
+      ({ ...createdUser, ...overrides }) as UserRow;
+
+    const expectNothingIssued = (fakes: ReturnType<typeof setup>): void => {
+      expect(fakes.authRepository.createRefreshToken).not.toHaveBeenCalled();
+      expect(fakes.tokens.signAccessToken).not.toHaveBeenCalled();
+    };
+
+    it("returns the driver and both tokens, and saves the refresh token's hash with the ip address", async () => {
+      const { service, authRepository, tokens } = setup();
+      authRepository.findUserByNormalizedEmail.mockResolvedValue(createdUser);
+
+      const result = await service.loginDriver(loginInput, context);
+
+      expect(result).toStrictEqual({
+        driver: driverProfile,
+        accessToken: "access-token",
+        refreshToken,
+      });
+      expect(authRepository.createRefreshToken).toHaveBeenCalledExactlyOnceWith({
+        userId: "user-1",
+        tokenHash: "refresh-token-hash",
+        expiresAt: refreshToken.expiresAt,
+        ipAddress: "203.0.113.7",
+      });
+      expect(tokens.signAccessToken).toHaveBeenCalledExactlyOnceWith({
+        userId: "user-1",
+        role: ROLE_NAMES.driver,
+      });
+    });
+
+    it("looks the user up by the lowercased email and checks the password against the stored hash", async () => {
+      const { service, authRepository, hasher } = setup();
+      authRepository.findUserByNormalizedEmail.mockResolvedValue(createdUser);
+
+      await service.loginDriver(loginInput, context);
+
+      expect(
+        authRepository.findUserByNormalizedEmail,
+      ).toHaveBeenCalledExactlyOnceWith("omar@example.com");
+      expect(hasher.verify).toHaveBeenCalledExactlyOnceWith(
+        "StrongPassword123!",
+        "hashed-password",
+      );
+    });
+
+    it("lets a pending driver log in", async () => {
+      const { service, authRepository, drivers } = setup();
+      authRepository.findUserByNormalizedEmail.mockResolvedValue(createdUser);
+      drivers.findProfileByUserId.mockResolvedValue({
+        ...driverProfile,
+        status: "pending",
+      });
+
+      const result = await service.loginDriver(loginInput, context);
+
+      expect(result.driver.status).toBe("pending");
+      expect(result.accessToken).toBe("access-token");
+    });
+
+    it("throws InvalidCredentialsError for an unknown email, and still runs the password check", async () => {
+      const fakes = setup();
+      fakes.authRepository.findUserByNormalizedEmail.mockResolvedValue(null);
+      fakes.hasher.verify.mockResolvedValue(false);
+
+      await expect(
+        fakes.service.loginDriver(loginInput, context),
+      ).rejects.toBeInstanceOf(InvalidCredentialsError);
+      expect(fakes.hasher.verify).toHaveBeenCalledExactlyOnceWith(
+        "StrongPassword123!",
+        null,
+      );
+      expectNothingIssued(fakes);
+    });
+
+    it("throws InvalidCredentialsError for a wrong password, before looking at the driver profile", async () => {
+      const fakes = setup();
+      fakes.authRepository.findUserByNormalizedEmail.mockResolvedValue(
+        createdUser,
+      );
+      fakes.hasher.verify.mockResolvedValue(false);
+
+      await expect(
+        fakes.service.loginDriver(loginInput, context),
+      ).rejects.toBeInstanceOf(InvalidCredentialsError);
+      expect(fakes.drivers.findProfileByUserId).not.toHaveBeenCalled();
+      expectNothingIssued(fakes);
+    });
+
+    it("throws InvalidCredentialsError when the account has no driver profile", async () => {
+      const fakes = setup();
+      fakes.authRepository.findUserByNormalizedEmail.mockResolvedValue(
+        createdUser,
+      );
+      fakes.drivers.findProfileByUserId.mockResolvedValue(null);
+
+      await expect(
+        fakes.service.loginDriver(loginInput, context),
+      ).rejects.toBeInstanceOf(InvalidCredentialsError);
+      expect(fakes.drivers.findProfileByUserId).toHaveBeenCalledExactlyOnceWith(
+        "user-1",
+      );
+      expectNothingIssued(fakes);
+    });
+
+    it("answers a suspended account with no driver profile with 401, not 403, so it doesn't reveal the account", async () => {
+      const fakes = setup();
+      fakes.authRepository.findUserByNormalizedEmail.mockResolvedValue(
+        asUser({ accountStatus: "suspended" }),
+      );
+      fakes.drivers.findProfileByUserId.mockResolvedValue(null);
+
+      await expect(
+        fakes.service.loginDriver(loginInput, context),
+      ).rejects.toBeInstanceOf(InvalidCredentialsError);
+      expectNothingIssued(fakes);
+    });
+
+    it("answers a wrong password on a suspended account with 401, not 403", async () => {
+      const fakes = setup();
+      fakes.authRepository.findUserByNormalizedEmail.mockResolvedValue(
+        asUser({ accountStatus: "suspended" }),
+      );
+      fakes.hasher.verify.mockResolvedValue(false);
+
+      await expect(
+        fakes.service.loginDriver(loginInput, context),
+      ).rejects.toBeInstanceOf(InvalidCredentialsError);
+      expectNothingIssued(fakes);
+    });
+
+    it.each<[InactiveAccountStatus, string]>([
+      ["inactive", "ACCOUNT_INACTIVE"],
+      ["locked", "ACCOUNT_LOCKED"],
+      ["suspended", "ACCOUNT_SUSPENDED"],
+    ])(
+      "throws a 403 AccountNotActiveError for a %s driver account with the right password",
+      async (status, code) => {
+        const fakes = setup();
+        fakes.authRepository.findUserByNormalizedEmail.mockResolvedValue(
+          asUser({ accountStatus: status }),
+        );
+
+        const error: unknown = await fakes.service
+          .loginDriver(loginInput, context)
+          .catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(AccountNotActiveError);
+        expect(error).toMatchObject({ statusCode: 403, code });
+        expectNothingIssued(fakes);
+      },
+    );
   });
 
   describe("refreshCustomer", () => {

@@ -1,3 +1,4 @@
+import type { DriverProfileResponse } from "../drivers/index.js";
 import type { UserRow } from "./auth.repository.js";
 
 export const ROLE_NAMES = {
@@ -52,6 +53,16 @@ export interface RegisterCustomerResult {
 }
 
 export type LoginCustomerResult = RegisterCustomerResult;
+
+export interface RegisterDriverResult {
+  readonly driver: DriverProfileResponse;
+}
+
+export interface LoginDriverResult {
+  readonly driver: DriverProfileResponse;
+  readonly accessToken: string;
+  readonly refreshToken: IssuedRefreshToken;
+}
 
 export interface RefreshCustomerResult {
   readonly accessToken: string;
