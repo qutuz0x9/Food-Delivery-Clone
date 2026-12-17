@@ -35,8 +35,9 @@ Where another file says `go` without a name, it means any of these replies.
    - the **break check** for every auto test, and for the approval tests of every auto piece: as in
      `../feature-test/review.md` (a temporary copy). A test that stays green when its line is broken gets fixed.
 4. **Second reviewer for sensitive code:** when the auto code touches auth, tokens, passwords, payments, orders, admin
-   actions or personal data, launch the `security-reviewer` agent on its files and fix what it finds. It writes a report
-   in `docs/code-review/`: give the user its path, and let them decide if it is committed. If it fails, say so.
+   actions or personal data, launch the `security-reviewer` agent on its files and fix what it finds. Give it the
+   feature's vault folder: it writes its report there as `NN- (Security) <Feature> Review.md`, never in the repo. Add
+   the note to the Overview's notes table and give the user its path. If it fails, say so.
 5. **Verify:** the type check, lint and all the tests of the feature pass. Nothing is expected to fail, with one
    exception: an auto test that finds a bug in a piece **the user wrote**. Leave that test red, don't touch the piece,
    and report it as the user's to fix, with hints. The level stays `open` until it is green. Database tests

@@ -131,10 +131,31 @@ anything that moves money.
 
 ## Report
 
-After every review, write a report to `docs/code-review/<YYYY-MM-DD>-<component>-review.md` (create the directory if it
-does not exist), then summarize the key points in your reply.
+After every review, write a report to the user's Obsidian vault, never inside the repo, then summarize the key points in
+your reply. Reports are kept with the feature they review (decided 2026-12-17):
+
+- **The feature's folder**, when the caller names it or one matches:
+  `/home/qutuz0x9/MyData/Backend-Developer/CodeBase/04- Projects/Food Delivery Clone/03- Development/Features/NN- <Feature>/`.
+  Name the note `NN- (Security) <Feature> Review.md`, where `NN` continues the numbering of the notes in that folder.
+- **Otherwise** (no feature fits): `.../03- Development/Code Reviews/<YYYY-MM-DD>-<component>-review.md` (create the
+  folder if it does not exist).
+
+Start the note with the vault's frontmatter and a callout, then the report:
 
 ```markdown
+---
+tags:
+  - topic/express
+  - type/reference
+  - concept/security
+related-to: "[[00- Food Delivery Clone - Overview]]"
+---
+
+---
+
+>[!Note]
+><YYYY-MM-DD> · security review by the `security-reviewer` agent · issue <#n> · [[<feature folder path>/00- Overview|Overview]]
+
 # Code Review: <Component>
 **Ready for Production**: Yes / No
 **Critical Issues**: <count>
