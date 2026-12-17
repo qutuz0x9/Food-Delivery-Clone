@@ -76,20 +76,24 @@ Which HTTP method, and why that one?
 
 PATCH, because only some fields change.
 
-## Design 3 - Errors
+## Design 7 - Edge cases and security
 
-List every error case, one per line, with its status code and error code.
+List every case, one per line, with what should happen.
 
 **My answer:**
 
-- Body is empty → 400 VALIDATION_ERROR
+- The same request is sent twice → the second one changes nothing
 ```
 
 - A round with numbered questions has one `###` per question (`### 1. Method`), each followed by `**My answer:**` and
-  an empty line. A round that asks for a list (Errors, Edge cases, a test list) or a story (the business flow) has the
+  an empty line. A round that asks for a list (Edge cases, a test list) or a story (the business flow) has the
   instruction under the `##` and one `**My answer:**`.
 - **The user's answer is everything between `**My answer:**` and the next heading or callout.** Never edit it, not even
   a typo.
+- **The Errors round** starts with a `### Given` table (error | status | code | thrown by) that the user only reads,
+  then its puzzles as numbered questions (`build.md`, "The Errors section").
+- **The Data round** starts with `### Given - the rows before the request`, one small table per database table, then its
+  puzzles as numbered questions (`build.md`, "The Data section").
 - **Hints** go right under the answer they are about, as `> [!tip] Hints`, one numbered line each. A revision goes
   under them as `**My revision:**`, and the revision is the one judged.
 - **A follow-up** for an unclear or missing answer goes under that answer as `> [!question] <one short question>`, and
@@ -180,6 +184,8 @@ review (scores, status), the feature becoming `done`. Rewrite only the sections 
 - **Numbers are real:** test counts, versions and results come from the files and the commands you ran, not from the
   plan.
 - **Markdown:** one `#` title, a language on every code fence, blank lines around headings, lists and fences.
+- **Inline code never starts with `=`:** the vault's Dataview plugin runs it as a query and shows an error. Write
+  `a === b`, not the operator alone.
 - **Obsidian callouts** (`>[!Note]`, `>[!Summary]`) are fine, as sibling notes use them.
 
 ## 01- Database Diagram.md

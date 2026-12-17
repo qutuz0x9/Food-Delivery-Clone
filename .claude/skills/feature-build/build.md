@@ -53,8 +53,9 @@ Go through these 7 sections in order. Adapt the questions to the feature: drop t
 
    At the comparison, this section gets one judged item per step or rule of the final flow, plus one per item the user
    missed.
-3. **Errors:** every error case the user can think of, one per line, each with its status code
-4. **Data:** tables → fields and types → values the app must generate → constraints (required, unique, length) → indexes
+3. **Errors:** the user never lists errors here. Claude gives the shared ones, and the user answers 2-3 error puzzles
+   about this feature (see "The Errors section" below)
+4. **Data:** never a list of tables and columns. 2-3 puzzles on real-looking rows (see "The Data section" below)
 5. **Validation:** rules for each field → which rules go in the Zod schema and which in the service
 6. **Transaction:** is one needed? → what goes inside → what runs after it
 7. **Edge cases and security:** every case the user can think of, one per line. Give
@@ -72,11 +73,52 @@ Each section:
 - **In chat, one or two lines only:** `Phase 1: Your Design · <Section> (<n>/7) is in 00- Questions.md. Answer under
   each question, then type answered.` The first message also gives the paths of the Questions note, the Database
   Diagram and the Design Checklist.
+- **If the answer can be copied from a file, it isn't a question.** Give that part, and ask something the user must work
+  out: predict, compare, decide, find the bug. This goes for every section.
 - **When the user types `answered`,** read the section from the file. Don't judge it: all feedback waits for the
   comparison. If an answer is empty, unclear or missing, add a `> [!question]` under only those answers and say in chat
   which numbers to look at. `skip` and "I don't know" are answers.
 
-In Errors and Edge cases, the user lists cases instead of answering numbered questions. After their list, ask once in
+**The Errors section** trains judgement, not copying (the user's request, 2026-12-14: listing the same errors in every
+feature taught nothing). It has two parts:
+
+1. **Given:** a read-only table of the errors this route gets for free from shared code (`authenticate`, `requireRole`,
+   `validate`, `errorHandler`), read from the real files. Don't put an error of the feature itself in it, and don't
+   name what is missing: that would give away an answer.
+2. **2-3 puzzles,** each a `###` about this feature's real code or flow. Pick the kinds that fit the feature and the
+   user's open Design Checklist items, and don't repeat the same mix as the last feature:
+
+   | Kind | The user answers |
+   | --- | --- |
+   | **Decide** | a case with two or more defensible statuses: which one, and what the client app does with it. An error decision the issue leaves open is always one of these |
+   | **Which error wins** | one request with several problems at once: what comes back first, and after each fix |
+   | **Trace it** | a case and a real method: which line throws, what the client gets, and if that is the right answer |
+   | **What does it leak** | two possible answers: what an attacker learns from each |
+   | **Fix the response** | a bad error response: what is wrong with it for the client |
+
+   A puzzle never says "you forgot this case". A missing outcome in the user's flow is judged in Business logic and flow.
+   A kind answered right in two features in a row gets a harder version, or is dropped.
+
+**The Data section** works on rows, not on names (the user's request, 2026-12-14: naming tables and fields that are
+already in the diagram taught nothing). It has two parts:
+
+1. **Given:** 2-6 small rows per table, before the request, with the important columns only. Include rows that a careless
+   write would damage (another user's row, an old or closed one), but never point at them.
+2. **2-3 puzzles,** each a `###`. Pick the kinds that fit the feature and the user's open SQL and checklist items:
+
+   | Kind | The user answers |
+   | --- | --- |
+   | **Before and after** | the cells that change, and a row they leave alone on purpose. Use it whenever the feature writes |
+   | **Write the SQL** | the statements that do it, how many rows each changes, and what a missing condition breaks |
+   | **Explain the value** | why a stored value looks the way it does, and what that means for the code |
+   | **Find the bad row** | rows left by a buggy version: what the bug was, and who notices it |
+   | **Will the database stop it** | a few bad writes: which ones a constraint refuses, and what must stop the others |
+   | **Who else reads it** | another feature that breaks when this column gets the wrong value |
+
+   Which module owns each table, and any contract change, are Claude's to put in the plan (section 5), unless the feature
+   makes them a real decision. Then they are a puzzle.
+
+In Edge cases, the user lists cases instead of answering numbered questions. After their list, ask once in
 chat "More cases, or `done`?"; new cases go under the same answer. Business logic and flow follows its own three steps
 (above).
 
