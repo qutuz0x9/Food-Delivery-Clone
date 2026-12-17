@@ -499,6 +499,22 @@ describe("AuthService", () => {
       );
       expectNothingIssued(fakes);
     });
+
+    it("checks the account status before the profile, so a suspended account with no customer profile gets ACCOUNT_SUSPENDED", async () => {
+      const fakes = setup();
+      fakes.authRepository.findUserByNormalizedEmail.mockResolvedValue(
+        asUser({ accountStatus: "suspended" }),
+      );
+      fakes.customers.findProfileByUserId.mockResolvedValue(null);
+
+      const error: unknown = await fakes.service
+        .loginCustomer(loginInput, context)
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(AccountNotActiveError);
+      expect(error).toMatchObject({ statusCode: 403, code: "ACCOUNT_SUSPENDED" });
+      expectNothingIssued(fakes);
+    });
   });
 
   describe("registerDriver", () => {

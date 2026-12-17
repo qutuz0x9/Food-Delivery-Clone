@@ -64,12 +64,14 @@ export interface LoginDriverResult {
   readonly refreshToken: IssuedRefreshToken;
 }
 
-export interface RefreshCustomerResult {
+export interface SessionTokens {
   readonly accessToken: string;
   readonly refreshToken: IssuedRefreshToken;
 }
 
-export type RefreshDriverResult = RefreshCustomerResult;
+export type RefreshCustomerResult = SessionTokens;
+
+export type RefreshDriverResult = SessionTokens;
 
 export const REVOKED_REASONS = {
   rotated: "rotated",
