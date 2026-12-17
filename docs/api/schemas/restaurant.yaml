@@ -437,32 +437,38 @@ RegisterRestaurantRequest:
   properties:
     name:
       type: string
+      minLength: 1
       maxLength: 150
-      description: Restaurant name.
+      description: Restaurant name. Trimmed; no control or invisible characters.
       example: Nile Grill House
 
     email:
       type: string
       format: email
-      description: Login email of the new account. Must be unique across all accounts.
+      maxLength: 254
+      description: Login email of the new account. Must be unique across all accounts, ignoring case.
       example: contact@nilegrill.example.com
 
     password:
       type: string
       format: password
       minLength: 8
+      maxLength: 128
       description: Account password.
       example: StrongPassword123!
 
     phoneNumber:
       type: string
-      description: Phone number of the new account. Must be unique across all accounts.
+      pattern: '^\+[1-9]\d{7,14}$'
+      description: Phone number of the new account in E.164 format. Must be unique across all accounts.
       example: "+201234567890"
 
     description:
       type: string
       nullable: true
-      description: Short description of the restaurant.
+      minLength: 1
+      maxLength: 1000
+      description: Short description of the restaurant. Trimmed; no control or invisible characters (line breaks included).
       example: Authentic Egyptian grills and mezze.
 
     branch:
@@ -543,11 +549,14 @@ LoginRestaurantRequest:
     email:
       type: string
       format: email
+      maxLength: 254
       example: contact@nilegrill.example.com
 
     password:
       type: string
       format: password
+      minLength: 1
+      maxLength: 128
       example: StrongPassword123!
 
 LoginRestaurantResponse:
@@ -1155,24 +1164,28 @@ CreateBranchRequest:
       type: string
       minLength: 1
       maxLength: 100
-      description: Branch name, unique within the restaurant.
+      description: Branch name, unique within the restaurant. Trimmed; no control or invisible characters.
       example: Ramses Branch
 
     cityId:
       type: string
       format: uuid
-      description: Identifier of the city the branch is in, from `GET /cities`.
+      description: Identifier of the city the branch is in, from `GET /cities`. Must be an active city.
       example: 5e2a9c14-7b3d-4f68-8a01-9c4d6e8f0b21
 
     street:
       type: string
-      description: Street address.
+      minLength: 1
+      maxLength: 255
+      description: Street address. Trimmed; no control or invisible characters.
       example: 15 Ramses St
 
     building:
       type: string
       nullable: true
-      description: Building name or number.
+      minLength: 1
+      maxLength: 100
+      description: Building name or number. Trimmed; no control or invisible characters.
       example: Building 4
 
     latitude:

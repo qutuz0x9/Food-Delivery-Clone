@@ -1,0 +1,103 @@
+import { describe, expect, it } from "vitest";
+import { toRestaurantBranchResponse, toRestaurantProfileResponse } from "../restaurants.mapper.js";
+import type { BranchCity, BranchRow, RestaurantRow } from "../restaurants.types.js";
+
+const restaurantRow = {
+  id: "restaurant-1",
+  userId: "user-1",
+  name: "Nile Grill House",
+  description: "Grills.",
+  logoUrl: null,
+  coverImageUrl: null,
+  status: "approved",
+  minimumOrderAmount: "100.50",
+  deliveryFee: "25.00",
+  estimatedDeliveryTime: 35,
+  ratingAverage: "4.50",
+  ratingCount: 128,
+  createdAt: "2026-12-17 10:00:00",
+  updatedAt: "2026-12-18 09:30:00",
+} as unknown as RestaurantRow;
+
+const branchRow = {
+  id: "branch-1",
+  restaurantId: "restaurant-1",
+  cityId: "city-1",
+  label: "Ramses Branch",
+  street: "15 Ramses St",
+  building: "Building 4",
+  latitude: "-30.056100",
+  longitude: "31.239400",
+  availabilityStatus: "open",
+  isActive: false,
+  createdAt: "2026-12-17 10:00:00",
+  updatedAt: null,
+} as unknown as BranchRow;
+
+describe("toRestaurantBranchResponse", () => {
+  it("turns the numeric coordinates into numbers and the timestamps into ISO strings, field by field", () => {
+    const response = toRestaurantBranchResponse(branchRow, {
+      id: "city-1",
+      name: "Cairo",
+      country: "Egypt",
+    } as BranchCity);
+
+    expect(response).toStrictEqual({
+      id: "branch-1",
+      label: "Ramses Branch",
+      city: { id: "city-1", name: "Cairo", country: "Egypt" },
+      street: "15 Ramses St",
+      building: "Building 4",
+      latitude: -30.0561,
+      longitude: 31.2394,
+      availabilityStatus: "open",
+      isActive: false,
+      createdAt: "2026-12-17T10:00:00.000Z",
+      updatedAt: null,
+    });
+  });
+});
+
+describe("toRestaurantProfileResponse", () => {
+  const user = { email: "contact@nilegrill.example.com", phoneNumber: "+201234567890" };
+
+  it("turns the numeric amounts and rating into numbers and lists only the profile fields", () => {
+    const response = toRestaurantProfileResponse(restaurantRow, user, []);
+
+    expect(response).toStrictEqual({
+      id: "restaurant-1",
+      name: "Nile Grill House",
+      description: "Grills.",
+      email: "contact@nilegrill.example.com",
+      phoneNumber: "+201234567890",
+      logoUrl: null,
+      coverImageUrl: null,
+      status: "approved",
+      minimumOrderAmount: 100.5,
+      deliveryFee: 25,
+      estimatedDeliveryTime: 35,
+      ratingAverage: 4.5,
+      ratingCount: 128,
+      branches: [],
+      createdAt: "2026-12-17T10:00:00.000Z",
+      updatedAt: "2026-12-18T09:30:00.000Z",
+    });
+  });
+
+  it("answers 0 for a null amount, rating or rating count", () => {
+    const row = {
+      ...restaurantRow,
+      minimumOrderAmount: null,
+      deliveryFee: null,
+      ratingAverage: null,
+      ratingCount: null,
+    } as unknown as RestaurantRow;
+
+    expect(toRestaurantProfileResponse(row, user, [])).toMatchObject({
+      minimumOrderAmount: 0,
+      deliveryFee: 0,
+      ratingAverage: 0,
+      ratingCount: 0,
+    });
+  });
+});

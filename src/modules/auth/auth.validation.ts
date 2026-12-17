@@ -1,6 +1,7 @@
 import { z } from "zod";
 // Not ../drivers/index.js: it loads db, and the unit tests run in CI without a DATABASE_URL.
 import { VEHICLE_TYPES } from "../drivers/drivers.types.js";
+import { branchSchema, plainText } from "../restaurants/restaurants.validation.js";
 import { ROLE_NAMES } from "./auth.types.js";
 
 const E164_PHONE = /^\+[1-9]\d{7,14}$/;
@@ -142,6 +143,42 @@ export const loginDriverSchema = z.object({
     .max(128, "Password must be at most 128 characters"),
 });
 export type LoginDriverInput = z.infer<typeof loginDriverSchema>;
+
+export const registerRestaurantSchema = z.object({
+  name: plainText("Name", 150),
+  email: z
+    .string()
+    .trim()
+    .max(254, "Email must be at most 254 characters")
+    .pipe(z.email("Invalid email address")),
+  password: z
+    .string()
+    .min(8, "Password must be at least 8 characters")
+    .max(128, "Password must be at most 128 characters"),
+  phoneNumber: z
+    .string()
+    .trim()
+    .regex(
+      E164_PHONE,
+      "Phone number must be in E.164 format, e.g. +201234567890",
+    ),
+  description: plainText("Description", 1000).nullable().optional(),
+  branch: branchSchema,
+});
+export type RegisterRestaurantInput = z.infer<typeof registerRestaurantSchema>;
+
+export const loginRestaurantSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .max(254, "Email must be at most 254 characters")
+    .pipe(z.email("Invalid email address")),
+  password: z
+    .string()
+    .min(1, "Password is required")
+    .max(128, "Password must be at most 128 characters"),
+});
+export type LoginRestaurantInput = z.infer<typeof loginRestaurantSchema>;
 
 export const changePasswordSchema = z
   .object({

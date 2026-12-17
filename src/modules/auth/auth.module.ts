@@ -4,15 +4,18 @@ import { env } from "../../config/env.js";
 import { createAuthenticate } from "../../middlewares/authenticate.js";
 import { createRateLimiter } from "../../middlewares/rate-limit.js";
 import { db } from "../../prisma/db.js";
-import { refreshCookie } from "./accounts.module.js";
+import { refreshCookie, restaurantRefreshCookie } from "./accounts.module.js";
 import { customersService } from "../customers/index.js";
 import { driversService } from "../drivers/index.js";
+import { restaurantsService } from "../restaurants/index.js";
 import { AuthRepository } from "./auth.repository.js";
 import { AuthService } from "./auth.service.js";
 import { CustomerAuthController } from "./controllers/customer.controller.js";
 import { DriverAuthController } from "./controllers/driver.controller.js";
+import { RestaurantAuthController } from "./controllers/restaurant.controller.js";
 import { buildCustomerAuthRouter } from "./routes/customer.routes.js";
 import { buildDriverAuthRouter } from "./routes/driver.routes.js";
+import { buildRestaurantAuthRouter } from "./routes/restaurant.routes.js";
 import { TokenService, type TokenConfig } from "./token.service.js";
 
 const tokenConfig: TokenConfig = {
@@ -27,6 +30,7 @@ const authService = new AuthService(
   new AuthRepository(db),
   customersService,
   driversService,
+  restaurantsService,
   new PasswordHasher(),
   tokenService,
 );
@@ -45,3 +49,11 @@ authRouter.use(buildCustomerAuthRouter(customerController, loginLimiter));
 // Each 409 names the taken national id, licence or plate and rolls everything back, so unlimited tries could probe them.
 const driverRegisterLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, limit: 5 });
 authRouter.use(buildDriverAuthRouter(driverController, loginLimiter, driverRegisterLimiter));
+
+// Each 409 says which email or phone is taken, so unlimited tries could probe them.
+const restaurantRegisterLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, limit: 5 });
+export const restaurantAuthRouter = buildRestaurantAuthRouter(
+  new RestaurantAuthController(authService, restaurantRefreshCookie),
+  loginLimiter,
+  restaurantRegisterLimiter,
+);

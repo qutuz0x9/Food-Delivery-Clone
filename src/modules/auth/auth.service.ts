@@ -3,6 +3,7 @@ import { parseUtcTimestamp } from "../../common/timestamps.js";
 import type { TransactionRunner } from "../../prisma/db.js";
 import type { CustomerProfile, CustomersService } from "../customers/index.js";
 import type { DriverProfileResponse, DriversService } from "../drivers/index.js";
+import type { RestaurantProfileResponse, RestaurantsService } from "../restaurants/index.js";
 import { toCustomerResponse } from "./auth.mapper.js";
 import {
   AccountNotActiveError,
@@ -12,6 +13,7 @@ import {
   InvalidRefreshTokenError,
   NotACustomerError,
   NotADriverError,
+  NotARestaurantError,
   PhoneNumberInUseError,
 } from "./auth.errors.js";
 import type {
@@ -27,10 +29,13 @@ import {
   type IssuedRefreshToken,
   type LoginCustomerResult,
   type LoginDriverResult,
+  type LoginRestaurantResult,
   type RefreshCustomerResult,
   type RefreshDriverResult,
+  type RefreshRestaurantResult,
   type RegisterCustomerResult,
   type RegisterDriverResult,
+  type RegisterRestaurantResult,
   type RequestContext,
   type RoleName,
   type SessionTokens,
@@ -38,8 +43,10 @@ import {
 import type {
   LoginCustomerInput,
   LoginDriverInput,
+  LoginRestaurantInput,
   RegisterCustomerInput,
   RegisterDriverInput,
+  RegisterRestaurantInput,
 } from "./auth.validation.js";
 import type { AccessTokenClaims, TokenService } from "./token.service.js";
 
@@ -56,23 +63,26 @@ interface ActorLogin<TProfile> {
   readonly session: SessionTokens;
 }
 
-type LoginInput = LoginCustomerInput | LoginDriverInput;
+type LoginInput = LoginCustomerInput | LoginDriverInput | LoginRestaurantInput;
 
 export class AuthService {
   private readonly db: TransactionRunner;
   private readonly authRepository: AuthRepository;
   private readonly customers: CustomersService;
   private readonly drivers: DriversService;
+  private readonly restaurants: RestaurantsService;
   private readonly hasher: PasswordHasher;
   private readonly tokens: TokenService;
   private readonly customerActor: SessionActor<CustomerProfile>;
   private readonly driverActor: SessionActor<DriverProfileResponse>;
+  private readonly restaurantActor: SessionActor<RestaurantProfileResponse>;
 
   constructor(
     db: TransactionRunner,
     authRepository: AuthRepository,
     customers: CustomersService,
     drivers: DriversService,
+    restaurants: RestaurantsService,
     hasher: PasswordHasher,
     tokens: TokenService,
   ) {
@@ -80,6 +90,7 @@ export class AuthService {
     this.authRepository = authRepository;
     this.customers = customers;
     this.drivers = drivers;
+    this.restaurants = restaurants;
     this.hasher = hasher;
     this.tokens = tokens;
     this.customerActor = {
@@ -93,6 +104,12 @@ export class AuthService {
       findProfile: (userId) => this.drivers.findProfileByUserId(userId),
       notThisActor: () => new NotADriverError(),
       // A suspended non-driver gets the same 401 as a wrong password.
+      hidesMissingProfileOnLogin: true,
+    };
+    this.restaurantActor = {
+      role: ROLE_NAMES.restaurant,
+      findProfile: (userId) => this.restaurants.findProfileByUserId(userId),
+      notThisActor: () => new NotARestaurantError(),
       hidesMissingProfileOnLogin: true,
     };
   }
@@ -235,6 +252,60 @@ export class AuthService {
     return { driver: profile, ...session };
   }
 
+  async registerRestaurant(
+    input: RegisterRestaurantInput,
+  ): Promise<RegisterRestaurantResult> {
+    const normalizedEmail = input.email.toLowerCase();
+    const emailUser =
+      await this.authRepository.findUserByNormalizedEmail(normalizedEmail);
+    if (emailUser) throw new EmailAlreadyExistsError();
+    const phoneUser = await this.authRepository.findUserByPhoneNumber(
+      input.phoneNumber,
+    );
+    if (phoneUser) throw new PhoneNumberInUseError();
+    await this.restaurants.assertBranchCityAvailable(input.branch.cityId);
+
+    const roleId = await this.authRepository.findRoleIdByName(
+      ROLE_NAMES.restaurant,
+    );
+    if (!roleId)
+      throw new Error(
+        `Role "${ROLE_NAMES.restaurant}" is missing from identity.roles: run the seed`,
+      );
+    const passwordHash = await this.hasher.hash(input.password);
+    return this.db.transaction(async (tx) => {
+      const newUser: NewUser = {
+        email: input.email,
+        normalizedEmail,
+        passwordHash,
+        phoneNumber: input.phoneNumber,
+      };
+      const user = await this.authRepository.createUser(newUser, tx);
+      await this.authRepository.assignRole(user.id, roleId, tx);
+      return this.restaurants.createProfile(
+        {
+          userId: user.id,
+          name: input.name,
+          description: input.description,
+          branch: input.branch,
+        },
+        tx,
+      );
+    });
+  }
+
+  async loginRestaurant(
+    input: LoginRestaurantInput,
+    context: RequestContext,
+  ): Promise<LoginRestaurantResult> {
+    const { profile, session } = await this.login(
+      this.restaurantActor,
+      input,
+      context,
+    );
+    return { restaurant: profile, ...session };
+  }
+
   refreshCustomer(
     refreshToken: string | undefined,
     context: RequestContext,
@@ -249,11 +320,22 @@ export class AuthService {
     return this.refresh(this.driverActor, refreshToken, context);
   }
 
+  refreshRestaurant(
+    refreshToken: string | undefined,
+    context: RequestContext,
+  ): Promise<RefreshRestaurantResult> {
+    return this.refresh(this.restaurantActor, refreshToken, context);
+  }
+
   logoutCustomer(refreshToken: string | undefined): Promise<void> {
     return this.logout(refreshToken);
   }
 
   logoutDriver(refreshToken: string | undefined): Promise<void> {
+    return this.logout(refreshToken);
+  }
+
+  logoutRestaurant(refreshToken: string | undefined): Promise<void> {
     return this.logout(refreshToken);
   }
 
