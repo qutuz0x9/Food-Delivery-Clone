@@ -262,6 +262,14 @@ describe("POST /api/v1/auth/refresh/customer", () => {
     expect(refreshCustomer.mock.calls[0]?.[0]).toBeUndefined();
   });
 
+  it("passes undefined to the service when the cookie parses to an object, not a string", async () => {
+    const { app, refreshCustomer } = setup();
+
+    await request(app).post("/api/v1/auth/refresh/customer").set("Cookie", 'refreshToken=j:{"a":1}');
+
+    expect(refreshCustomer.mock.calls[0]?.[0]).toBeUndefined();
+  });
+
   it("does not answer GET: refresh changes server state", async () => {
     const { app, refreshCustomer } = setup();
 

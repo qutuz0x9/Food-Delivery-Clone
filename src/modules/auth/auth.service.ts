@@ -1,8 +1,8 @@
 import type { PasswordHasher } from "../../common/password-hasher.js";
 import { parseUtcTimestamp } from "../../common/timestamps.js";
 import type { TransactionRunner } from "../../prisma/db.js";
-import type { CustomersService } from "../customers/index.js";
-import type { DriversService } from "../drivers/index.js";
+import type { CustomerProfile, CustomersService } from "../customers/index.js";
+import type { DriverProfileResponse, DriversService } from "../drivers/index.js";
 import { toCustomerResponse } from "./auth.mapper.js";
 import {
   AccountNotActiveError,
@@ -18,6 +18,7 @@ import type {
   AuthRepository,
   NewRefreshToken,
   NewUser,
+  UserRow,
 } from "./auth.repository.js";
 import {
   REVOKED_REASONS,
@@ -31,6 +32,8 @@ import {
   type RegisterCustomerResult,
   type RegisterDriverResult,
   type RequestContext,
+  type RoleName,
+  type SessionTokens,
 } from "./auth.types.js";
 import type {
   LoginCustomerInput,
@@ -40,6 +43,21 @@ import type {
 } from "./auth.validation.js";
 import type { AccessTokenClaims, TokenService } from "./token.service.js";
 
+interface SessionActor<TProfile> {
+  readonly role: RoleName;
+  readonly findProfile: (userId: string) => Promise<TProfile | null>;
+  readonly notThisActor: () => Error;
+  readonly hidesMissingProfileOnLogin: boolean;
+}
+
+interface ActorLogin<TProfile> {
+  readonly user: UserRow;
+  readonly profile: TProfile;
+  readonly session: SessionTokens;
+}
+
+type LoginInput = LoginCustomerInput | LoginDriverInput;
+
 export class AuthService {
   private readonly db: TransactionRunner;
   private readonly authRepository: AuthRepository;
@@ -47,6 +65,8 @@ export class AuthService {
   private readonly drivers: DriversService;
   private readonly hasher: PasswordHasher;
   private readonly tokens: TokenService;
+  private readonly customerActor: SessionActor<CustomerProfile>;
+  private readonly driverActor: SessionActor<DriverProfileResponse>;
 
   constructor(
     db: TransactionRunner,
@@ -62,6 +82,19 @@ export class AuthService {
     this.drivers = drivers;
     this.hasher = hasher;
     this.tokens = tokens;
+    this.customerActor = {
+      role: ROLE_NAMES.customer,
+      findProfile: (userId) => this.customers.findProfileByUserId(userId),
+      notThisActor: () => new NotACustomerError(),
+      hidesMissingProfileOnLogin: false,
+    };
+    this.driverActor = {
+      role: ROLE_NAMES.driver,
+      findProfile: (userId) => this.drivers.findProfileByUserId(userId),
+      notThisActor: () => new NotADriverError(),
+      // A suspended non-driver gets the same 401 as a wrong password.
+      hidesMissingProfileOnLogin: true,
+    };
   }
 
   async registerCustomer(
@@ -134,41 +167,12 @@ export class AuthService {
     input: LoginCustomerInput,
     context: RequestContext,
   ): Promise<LoginCustomerResult> {
-    const normalizedEmail = input.email.toLowerCase();
-    const user =
-      await this.authRepository.findUserByNormalizedEmail(normalizedEmail);
-    // Verified even without a user, so the response time doesn't reveal which emails exist.
-    const passVerify: boolean = await this.hasher.verify(
-      input.password,
-      user?.passwordHash ?? null,
+    const { user, profile, session } = await this.login(
+      this.customerActor,
+      input,
+      context,
     );
-    if (!user) throw new InvalidCredentialsError();
-    if (!passVerify) throw new InvalidCredentialsError();
-    const userStatus = user.accountStatus;
-    if (userStatus !== "active") throw new AccountNotActiveError(userStatus);
-    const customer = await this.customers.findProfileByUserId(user.id);
-    if (!customer) throw new NotACustomerError();
-    const issuedRefreshToken: IssuedRefreshToken =
-      this.tokens.createRefreshToken();
-    const newRefreshToken: NewRefreshToken = {
-      userId: user.id,
-      tokenHash: issuedRefreshToken.tokenHash,
-      expiresAt: issuedRefreshToken.expiresAt,
-      ipAddress: context.ipAddress,
-    };
-    await this.authRepository.createRefreshToken(newRefreshToken);
-    const accessTokenClaims: AccessTokenClaims = {
-      userId: user.id,
-      role: ROLE_NAMES.customer,
-    };
-    const accessToken = this.tokens.signAccessToken(accessTokenClaims);
-    const loginCustomerResult: LoginCustomerResult = {
-      customer: toCustomerResponse(user, customer),
-      refreshToken: issuedRefreshToken,
-      accessToken: accessToken,
-    };
-
-    return loginCustomerResult;
+    return { customer: toCustomerResponse(user, profile), ...session };
   }
 
   async registerDriver(
@@ -223,104 +227,34 @@ export class AuthService {
     input: LoginDriverInput,
     context: RequestContext,
   ): Promise<LoginDriverResult> {
-    const normalizedEmail = input.email.toLowerCase();
-    const user =
-      await this.authRepository.findUserByNormalizedEmail(normalizedEmail);
-    // Verified even without a user, so the response time doesn't reveal which emails exist.
-    const passwordMatches = await this.hasher.verify(
-      input.password,
-      user?.passwordHash ?? null,
+    const { profile, session } = await this.login(
+      this.driverActor,
+      input,
+      context,
     );
-    if (!user || !passwordMatches) throw new InvalidCredentialsError();
-    // Before the status check, so a suspended non-driver gets the same 401 as a wrong password.
-    const driver = await this.drivers.findProfileByUserId(user.id);
-    if (!driver) throw new InvalidCredentialsError();
-    if (user.accountStatus !== "active")
-      throw new AccountNotActiveError(user.accountStatus);
-
-    const issuedRefreshToken = this.tokens.createRefreshToken();
-    const newRefreshToken: NewRefreshToken = {
-      userId: user.id,
-      tokenHash: issuedRefreshToken.tokenHash,
-      expiresAt: issuedRefreshToken.expiresAt,
-      ipAddress: context.ipAddress,
-    };
-    await this.authRepository.createRefreshToken(newRefreshToken);
-    const accessTokenClaims: AccessTokenClaims = {
-      userId: user.id,
-      role: ROLE_NAMES.driver,
-    };
-    return {
-      driver,
-      accessToken: this.tokens.signAccessToken(accessTokenClaims),
-      refreshToken: issuedRefreshToken,
-    };
+    return { driver: profile, ...session };
   }
 
-  async refreshCustomer(
+  refreshCustomer(
     refreshToken: string | undefined,
     context: RequestContext,
   ): Promise<RefreshCustomerResult> {
-    if (!refreshToken) throw new InvalidRefreshTokenError("missing");
-    const stored = await this.authRepository.findRefreshTokenByHash(
-      this.tokens.hashRefreshToken(refreshToken),
-    );
-    if (!stored) throw new InvalidRefreshTokenError();
-    // Checked before expiry, so a replayed expired token still revokes its chain.
-    if (stored.revokedAt !== null) {
-      await this.authRepository.revokeTokenChain(
-        stored.id,
-        REVOKED_REASONS.reuseDetected,
-      );
-      throw new InvalidRefreshTokenError();
-    }
-    if (parseUtcTimestamp(stored.expiresAt) <= new Date())
-      throw new InvalidRefreshTokenError();
-    const user = await this.authRepository.findUserById(stored.userId);
-    if (!user) throw new InvalidRefreshTokenError();
-    if (user.accountStatus !== "active")
-      throw new AccountNotActiveError(user.accountStatus);
-    const customer = await this.customers.findProfileByUserId(user.id);
-    if (!customer) throw new NotACustomerError();
-    const issuedRefreshToken: IssuedRefreshToken =
-      this.tokens.createRefreshToken();
-    const rotated = await this.db.transaction(async (tx) => {
-      const revoked = await this.authRepository.revokeRefreshTokenIfActive(
-        stored.id,
-        {
-          reason: REVOKED_REASONS.rotated,
-          replacedByToken: issuedRefreshToken.id,
-        },
-        tx,
-      );
-      if (!revoked) return false;
-      const newRefreshToken: NewRefreshToken = {
-        id: issuedRefreshToken.id,
-        userId: stored.userId,
-        tokenHash: issuedRefreshToken.tokenHash,
-        expiresAt: issuedRefreshToken.expiresAt,
-        ipAddress: context.ipAddress,
-      };
-      await this.authRepository.createRefreshToken(newRefreshToken, tx);
-      return true;
-    });
-    // Outside the transaction, so the revocation commits even though this request fails.
-    if (!rotated) {
-      await this.authRepository.revokeTokenChain(
-        stored.id,
-        REVOKED_REASONS.reuseDetected,
-      );
-      throw new InvalidRefreshTokenError();
-    }
-    const accessTokenClaims: AccessTokenClaims = {
-      userId: user.id,
-      role: ROLE_NAMES.customer,
-    };
-    const refreshCustomerResult: RefreshCustomerResult = {
-      accessToken: this.tokens.signAccessToken(accessTokenClaims),
-      refreshToken: issuedRefreshToken,
-    };
-    return refreshCustomerResult;
+    return this.refresh(this.customerActor, refreshToken, context);
+  }
+
+  refreshDriver(
+    refreshToken: string | undefined,
+    context: RequestContext,
+  ): Promise<RefreshDriverResult> {
+    return this.refresh(this.driverActor, refreshToken, context);
+  }
+
+  logoutCustomer(refreshToken: string | undefined): Promise<void> {
+    return this.logout(refreshToken);
+  }
+
+  logoutDriver(refreshToken: string | undefined): Promise<void> {
+    return this.logout(refreshToken);
   }
 
   async authenticate(accessToken: string): Promise<AuthContext> {
@@ -333,22 +267,60 @@ export class AuthService {
     return context;
   }
 
-  async logoutCustomer(refreshToken: string | undefined): Promise<void> {
-    if (!refreshToken) return;
-    const stored = await this.authRepository.findRefreshTokenByHash(
-      this.tokens.hashRefreshToken(refreshToken),
-    );
-    if (!stored) return;
-    await this.authRepository.revokeTokenChain(
-      stored.id,
-      REVOKED_REASONS.logout,
-    );
+  private async login<TProfile>(
+    actor: SessionActor<TProfile>,
+    input: LoginInput,
+    context: RequestContext,
+  ): Promise<ActorLogin<TProfile>> {
+    const user = await this.verifyCredentials(input);
+    const profile = await actor.findProfile(user.id);
+    if (!profile && actor.hidesMissingProfileOnLogin)
+      throw new InvalidCredentialsError();
+    if (user.accountStatus !== "active")
+      throw new AccountNotActiveError(user.accountStatus);
+    if (!profile) throw actor.notThisActor();
+    const session = await this.startSession(user.id, actor.role, context);
+    return { user, profile, session };
   }
 
-  async refreshDriver(
+  private async verifyCredentials(input: LoginInput): Promise<UserRow> {
+    const normalizedEmail = input.email.toLowerCase();
+    const user =
+      await this.authRepository.findUserByNormalizedEmail(normalizedEmail);
+    // Verified even without a user, so the response time doesn't reveal which emails exist.
+    const passwordMatches = await this.hasher.verify(
+      input.password,
+      user?.passwordHash ?? null,
+    );
+    if (!user || !passwordMatches) throw new InvalidCredentialsError();
+    return user;
+  }
+
+  private async startSession(
+    userId: string,
+    role: RoleName,
+    context: RequestContext,
+  ): Promise<SessionTokens> {
+    const issuedRefreshToken = this.tokens.createRefreshToken();
+    const newRefreshToken: NewRefreshToken = {
+      userId,
+      tokenHash: issuedRefreshToken.tokenHash,
+      expiresAt: issuedRefreshToken.expiresAt,
+      ipAddress: context.ipAddress,
+    };
+    await this.authRepository.createRefreshToken(newRefreshToken);
+    const accessTokenClaims: AccessTokenClaims = { userId, role };
+    return {
+      accessToken: this.tokens.signAccessToken(accessTokenClaims),
+      refreshToken: issuedRefreshToken,
+    };
+  }
+
+  private async refresh<TProfile>(
+    actor: SessionActor<TProfile>,
     refreshToken: string | undefined,
     context: RequestContext,
-  ): Promise<RefreshDriverResult> {
+  ): Promise<SessionTokens> {
     if (!refreshToken) throw new InvalidRefreshTokenError("missing");
     const stored = await this.authRepository.findRefreshTokenByHash(
       this.tokens.hashRefreshToken(refreshToken),
@@ -369,8 +341,8 @@ export class AuthService {
     if (user.accountStatus !== "active")
       throw new AccountNotActiveError(user.accountStatus);
     // refresh_tokens has no role: the profile decides, so a customer's token can't mint a Driver access token.
-    const driver = await this.drivers.findProfileByUserId(user.id);
-    if (!driver) throw new NotADriverError();
+    const profile = await actor.findProfile(user.id);
+    if (!profile) throw actor.notThisActor();
     const issuedRefreshToken: IssuedRefreshToken =
       this.tokens.createRefreshToken();
     const rotated = await this.db.transaction(async (tx) => {
@@ -403,7 +375,7 @@ export class AuthService {
     }
     const accessTokenClaims: AccessTokenClaims = {
       userId: user.id,
-      role: ROLE_NAMES.driver,
+      role: actor.role,
     };
     return {
       accessToken: this.tokens.signAccessToken(accessTokenClaims),
@@ -411,7 +383,7 @@ export class AuthService {
     };
   }
 
-  async logoutDriver(refreshToken: string | undefined): Promise<void> {
+  private async logout(refreshToken: string | undefined): Promise<void> {
     if (!refreshToken) return;
     const stored = await this.authRepository.findRefreshTokenByHash(
       this.tokens.hashRefreshToken(refreshToken),
