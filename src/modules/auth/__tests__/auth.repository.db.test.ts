@@ -168,6 +168,38 @@ describe("AuthRepository (database)", () => {
     });
   });
 
+  describe("updatePasswordHash", () => {
+    it("sets the hash and updated_at of that user only, and returns true", async () => {
+      await withRollback(async (tx) => {
+        const caller = await tx.orm.identity.User.create(newUser());
+        const other = await tx.orm.identity.User.create(newUser());
+
+        const updated = await repository.updatePasswordHash(caller.id, "scrypt$new-salt$new-hash", tx);
+
+        expect(updated).toBe(true);
+        const callerRow = await tx.orm.identity.User.where({ id: caller.id }).first();
+        expect(callerRow?.passwordHash).toBe("scrypt$new-salt$new-hash");
+        expect(callerRow?.updatedAt).toEqual(expect.any(String));
+        expect(await tx.orm.identity.User.where({ id: other.id }).first()).toMatchObject({
+          passwordHash: other.passwordHash,
+          updatedAt: null,
+        });
+      });
+    });
+
+    it("returns false and changes nothing for a soft-deleted user", async () => {
+      await withRollback(async (tx) => {
+        const created = await tx.orm.identity.User.create(newUser());
+        await softDelete(created.id, tx);
+
+        const updated = await repository.updatePasswordHash(created.id, "scrypt$new-salt$new-hash", tx);
+
+        expect(updated).toBe(false);
+        expect((await tx.orm.identity.User.where({ id: created.id }).first())?.passwordHash).toBe(created.passwordHash);
+      });
+    });
+  });
+
   describe("deleteVerificationCodes", () => {
     const insertCode = async (tx: Tx, userId: string, loginProvider: string, tokenName: string) =>
       tx.orm.identity.UserToken.create({ userId, loginProvider, tokenName, value: `hash-${randomUUID()}` });

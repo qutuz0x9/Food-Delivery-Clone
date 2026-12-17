@@ -45,7 +45,7 @@ const setup = () => {
   const service = new CustomersService(
     db,
     customersRepository,
-    new AccountsService(new AuthRepository(db), hasher),
+    new AccountsService(db, new AuthRepository(db), hasher),
   );
   return { service, customersRepository };
 };

@@ -1,7 +1,7 @@
 import type { Request } from "express";
 import { createRateLimiter } from "../../middlewares/rate-limit.js";
 import { db } from "../../prisma/db.js";
-import { accountsService } from "../auth/accounts.module.js";
+import { accountsService, refreshCookie } from "../auth/accounts.module.js";
 import { citiesService } from "../cities/index.js";
 import { CustomerProfileController } from "./controllers/customer.controller.js";
 import { DeliveryAddressController } from "./controllers/delivery-address.controller.js";
@@ -30,9 +30,13 @@ const updateProfileLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, limit
 // Both routes wait for the same customer row lock, and each waiting request holds a database connection.
 const writeAddressLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, limit: 30, keyOf: userIdOf });
 
+// Each wrong guess costs a password hash, so the limit is low and per account.
+const changePasswordLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, limit: 5, keyOf: userIdOf });
+
 export const customersRouter = buildCustomerRouter(
-  new CustomerProfileController(customersService),
+  new CustomerProfileController(customersService, accountsService, refreshCookie),
   updateProfileLimiter,
   new DeliveryAddressController(deliveryAddressesService),
   writeAddressLimiter,
+  changePasswordLimiter,
 );

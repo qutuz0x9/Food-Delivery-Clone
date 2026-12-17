@@ -6,6 +6,12 @@ export class ValidationError extends AppError {
   }
 }
 
+export class BadRequestError extends AppError {
+  constructor(message: string, code: string, fields?: Readonly<Record<string, string>>) {
+    super(400, code, message, fields);
+  }
+}
+
 export class UnauthorizedError extends AppError {
   constructor(message = "Authentication required", code = "UNAUTHORIZED") {
     super(401, code, message);

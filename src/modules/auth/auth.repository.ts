@@ -130,6 +130,17 @@ export class AuthRepository {
     }
   }
 
+  async updatePasswordHash(
+    userId: string,
+    passwordHash: string,
+    client: DbClient = this.db,
+  ): Promise<boolean> {
+    const changed = await client.orm.identity.User.where({ id: userId })
+      .where((u) => u.deletedAt.isNull())
+      .updateAndCount({ passwordHash, updatedAt: nowTimestamp() });
+    return changed === 1;
+  }
+
   async deleteVerificationCodes(
     userId: string,
     channels: readonly VerificationChannel[],

@@ -474,20 +474,22 @@ ChangePasswordCustomerRequest:
     currentPassword:
       type: string
       format: password
-      description: Customer's current account password.
+      minLength: 1
+      maxLength: 128
+      description: Customer's current account password, as typed (not trimmed).
       example: StrongPassword123!
 
     newPassword:
       type: string
       format: password
       minLength: 8
-      description: New account password.
+      maxLength: 128
+      description: New account password, stored as typed (not trimmed). Must differ from `currentPassword`.
       example: NewStrongPassword123!
 
     confirmPassword:
       type: string
       format: password
-      minLength: 8
       description: Must match `newPassword` exactly.
       example: NewStrongPassword123!
 
