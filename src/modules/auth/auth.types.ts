@@ -1,4 +1,5 @@
 import type { DriverProfileResponse } from "../drivers/index.js";
+import type { RegisteredRestaurantResponse, RestaurantProfileResponse } from "../restaurants/index.js";
 import type { UserRow } from "./auth.repository.js";
 
 export const ROLE_NAMES = {
@@ -72,6 +73,16 @@ export interface SessionTokens {
 export type RefreshCustomerResult = SessionTokens;
 
 export type RefreshDriverResult = SessionTokens;
+
+export type RegisterRestaurantResult = RegisteredRestaurantResponse;
+
+export interface LoginRestaurantResult {
+  readonly restaurant: RestaurantProfileResponse;
+  readonly accessToken: string;
+  readonly refreshToken: IssuedRefreshToken;
+}
+
+export type RefreshRestaurantResult = SessionTokens;
 
 export const REVOKED_REASONS = {
   rotated: "rotated",

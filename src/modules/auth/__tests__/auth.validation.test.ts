@@ -6,8 +6,10 @@ import {
   changePasswordSchema,
   loginCustomerSchema,
   loginDriverSchema,
+  loginRestaurantSchema,
   registerCustomerSchema,
   registerDriverSchema,
+  registerRestaurantSchema,
 } from "../auth.validation.js";
 
 const valid = {
@@ -373,6 +375,153 @@ describe("loginDriverSchema", () => {
 
   it("rejects a missing or empty password and an invalid email", () => {
     const result = loginDriverSchema.safeParse({ email: "nope", password: "" });
+
+    expect(result.success ? [] : result.error.issues.map((issue) => issue.path.join(".")).sort()).toEqual([
+      "email",
+      "password",
+    ]);
+  });
+});
+
+const validBranch = {
+  label: "Ramses Branch",
+  cityId: "5e2a9c14-7b3d-4f68-8a01-9c4d6e8f0b21",
+  street: "15 Ramses St",
+  building: "Building 4",
+  latitude: 30.0561,
+  longitude: 31.2394,
+};
+
+const validRestaurant = {
+  name: "Nile Grill House",
+  email: "contact@nilegrill.example.com",
+  password: "StrongPassword123!",
+  phoneNumber: "+201234567890",
+  description: "Authentic Egyptian grills and mezze.",
+  branch: validBranch,
+};
+
+const failedRestaurantFields = (body: unknown): string[] => {
+  const result = registerRestaurantSchema.safeParse(body);
+  return result.success ? [] : [...new Set(result.error.issues.map((issue) => issue.path.join(".")))];
+};
+
+const withBranch = (changes: Record<string, unknown>) => ({ ...validRestaurant, branch: { ...validBranch, ...changes } });
+
+describe("registerRestaurantSchema", () => {
+  it("accepts a valid body", () => {
+    expect(failedRestaurantFields(validRestaurant)).toEqual([]);
+  });
+
+  it("accepts a body without a description or a building, and null for both", () => {
+    const { description: _description, ...withoutDescription } = validRestaurant;
+    const { building: _building, ...branchWithoutBuilding } = validBranch;
+
+    expect(failedRestaurantFields({ ...withoutDescription, branch: branchWithoutBuilding })).toEqual([]);
+    expect(failedRestaurantFields({ ...withBranch({ building: null }), description: null })).toEqual([]);
+  });
+
+  it("trims the text fields, keeps the email's case and doesn't touch the password", () => {
+    const result = registerRestaurantSchema.parse({
+      ...validRestaurant,
+      name: " Nile Grill House ",
+      email: " Contact@NileGrill.example.com ",
+      password: " StrongPassword123! ",
+      branch: { ...validBranch, label: " Ramses Branch ", street: " 15 Ramses St " },
+    });
+
+    expect(result).toStrictEqual({
+      ...validRestaurant,
+      email: "Contact@NileGrill.example.com",
+      password: " StrongPassword123! ",
+    });
+  });
+
+  it("rejects a body with every field missing", () => {
+    expect(failedRestaurantFields({}).sort()).toEqual(["branch", "email", "name", "password", "phoneNumber"]);
+  });
+
+  it("rejects a branch with its required fields missing", () => {
+    expect(failedRestaurantFields({ ...validRestaurant, branch: {} }).sort()).toEqual([
+      "branch.cityId",
+      "branch.label",
+      "branch.latitude",
+      "branch.longitude",
+      "branch.street",
+    ]);
+  });
+
+  it("rejects an invalid email, phone number or password", () => {
+    expect(failedRestaurantFields({ ...validRestaurant, email: "not-an-email" })).toEqual(["email"]);
+    expect(failedRestaurantFields({ ...validRestaurant, phoneNumber: "01001234567" })).toEqual(["phoneNumber"]);
+    expect(failedRestaurantFields({ ...validRestaurant, password: "Short1!" })).toEqual(["password"]);
+  });
+
+  it.each([
+    ["name", 150],
+    ["description", 1000],
+  ])("accepts %s at %i characters and rejects one more", (field, max) => {
+    expect(failedRestaurantFields({ ...validRestaurant, [field]: "a".repeat(max) })).toEqual([]);
+    expect(failedRestaurantFields({ ...validRestaurant, [field]: "a".repeat(max + 1) })).toEqual([field]);
+  });
+
+  it.each([
+    ["label", 100],
+    ["street", 255],
+    ["building", 100],
+  ])("accepts branch.%s at %i characters and rejects one more", (field, max) => {
+    expect(failedRestaurantFields(withBranch({ [field]: "a".repeat(max) }))).toEqual([]);
+    expect(failedRestaurantFields(withBranch({ [field]: "a".repeat(max + 1) }))).toEqual([`branch.${field}`]);
+  });
+
+  it.each(["name", "description"])("rejects %s when blank after trimming", (field) => {
+    expect(failedRestaurantFields({ ...validRestaurant, [field]: "   " })).toEqual([field]);
+  });
+
+  it.each(["label", "street", "building"])("rejects branch.%s when blank after trimming", (field) => {
+    expect(failedRestaurantFields(withBranch({ [field]: "  " }))).toEqual([`branch.${field}`]);
+  });
+
+  it.each([
+    ["name", "Nile\u202EGrill"],
+    ["description", "Line one\nLine two"],
+  ])("rejects %s with an invisible or control character", (field, value) => {
+    expect(failedRestaurantFields({ ...validRestaurant, [field]: value })).toEqual([field]);
+  });
+
+  it("rejects branch.label with an invisible character", () => {
+    expect(failedRestaurantFields(withBranch({ label: "Ramses\u200BBranch" }))).toEqual(["branch.label"]);
+  });
+
+  it.each([
+    ["latitude", 90],
+    ["longitude", 180],
+  ])("accepts branch.%s at -%i and %i and rejects the values just past them", (field, limit) => {
+    expect(failedRestaurantFields(withBranch({ [field]: -limit }))).toEqual([]);
+    expect(failedRestaurantFields(withBranch({ [field]: limit }))).toEqual([]);
+    expect(failedRestaurantFields(withBranch({ [field]: -limit - 0.000001 }))).toEqual([`branch.${field}`]);
+    expect(failedRestaurantFields(withBranch({ [field]: limit + 0.000001 }))).toEqual([`branch.${field}`]);
+  });
+
+  it("rejects a coordinate sent as a string", () => {
+    expect(failedRestaurantFields(withBranch({ latitude: "30.05" }))).toEqual(["branch.latitude"]);
+  });
+
+  it("rejects a branch city id that isn't a UUID", () => {
+    expect(failedRestaurantFields(withBranch({ cityId: "cairo" }))).toEqual(["branch.cityId"]);
+  });
+});
+
+describe("loginRestaurantSchema", () => {
+  it("accepts a valid body and trims the email", () => {
+    expect(loginRestaurantSchema.parse({ email: " contact@nilegrill.example.com ", password: "x" })).toStrictEqual({
+      email: "contact@nilegrill.example.com",
+      password: "x",
+    });
+  });
+
+  it("rejects a missing or empty password and an invalid email", () => {
+    const result = loginRestaurantSchema.safeParse({ email: "nope", password: "" });
 
     expect(result.success ? [] : result.error.issues.map((issue) => issue.path.join(".")).sort()).toEqual([
       "email",

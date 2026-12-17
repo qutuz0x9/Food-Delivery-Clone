@@ -66,6 +66,33 @@ const createRestaurant = async (tx: Tx, setup: RestaurantSetup): Promise<void> =
 
 const ours = (names: string[], tag: string): string[] => names.filter((name) => name.startsWith(tag));
 
+const createUser = async (tx: Tx, deleted = false): Promise<string> => {
+  const userId = randomUUID();
+  await tx.orm.identity.User.create({
+    id: userId,
+    email: `owner-${userId}@example.com`,
+    normalizedEmail: `owner-${userId}@example.com`,
+    passwordHash: "scrypt$salt$hash",
+    phoneNumber: `+2012${Math.floor(Math.random() * 1e8).toString().padStart(8, "0")}`,
+    deletedAt: deleted ? (new Date().toISOString() as TimestampString<6>) : null,
+  });
+  return userId;
+};
+
+const createCity = async (tx: Tx, name = `City ${randomUUID()}`): Promise<string> => {
+  const cityId = randomUUID();
+  await tx.orm.public.City.create({ id: cityId, name: name as Varchar<100>, country: "Egypt" as Varchar<100> });
+  return cityId;
+};
+
+const newBranch = (cityId: string, label = "Ramses Branch") => ({
+  label,
+  cityId,
+  street: "15 Ramses St",
+  latitude: 30.0561,
+  longitude: -31.2394,
+});
+
 afterAll(async () => {
   await db.close();
 });
@@ -107,6 +134,93 @@ describe("RestaurantsRepository (database)", () => {
         await createRestaurant(tx, { branch: "none", cuisines: [{ name: `${tag} No branch` }] });
 
         expect(ours(await repository.findPublicCuisineNames(tx), tag)).toStrictEqual([`${tag} Visible`]);
+      });
+    });
+  });
+  describe("createRestaurant", () => {
+    it("inserts a pending restaurant with the contract's defaults", async () => {
+      await withRollback(async (tx) => {
+        const userId = await createUser(tx);
+
+        const restaurant = await repository.createRestaurant({ userId, name: "Nile Grill House" }, tx);
+
+        expect(restaurant).toMatchObject({
+          userId,
+          name: "Nile Grill House",
+          description: null,
+          status: "pending",
+          minimumOrderAmount: "0.00",
+          deliveryFee: "0.00",
+          ratingCount: 0,
+          updatedAt: null,
+        });
+      });
+    });
+  });
+
+  describe("createBranch", () => {
+    it("inserts a closed, active branch and keeps the coordinates exactly", async () => {
+      await withRollback(async (tx) => {
+        const restaurant = await repository.createRestaurant({ userId: await createUser(tx), name: "Grill" }, tx);
+        const cityId = await createCity(tx);
+
+        const branch = await repository.createBranch(restaurant.id, { ...newBranch(cityId), building: "B4" }, tx);
+
+        expect(branch).toMatchObject({
+          restaurantId: restaurant.id,
+          cityId,
+          label: "Ramses Branch",
+          building: "B4",
+          latitude: "30.056100",
+          longitude: "-31.239400",
+          availabilityStatus: "closed",
+          isActive: true,
+        });
+      });
+    });
+  });
+
+  describe("findByUserId", () => {
+    it("returns the restaurant with its user's email and phone number only", async () => {
+      await withRollback(async (tx) => {
+        const userId = await createUser(tx);
+        const created = await repository.createRestaurant({ userId, name: "Grill" }, tx);
+
+        const found = await repository.findByUserId(userId, tx);
+
+        expect(found?.id).toBe(created.id);
+        expect(Object.keys(found?.user ?? {}).sort()).toStrictEqual(["email", "phoneNumber"]);
+        expect(found?.user?.email).toBe(`owner-${userId}@example.com`);
+      });
+    });
+
+    it("returns null for a soft-deleted user and for a user with no restaurant", async () => {
+      await withRollback(async (tx) => {
+        const deletedUserId = await createUser(tx, true);
+        await repository.createRestaurant({ userId: deletedUserId, name: "Gone" }, tx);
+        const plainUserId = await createUser(tx);
+
+        expect(await repository.findByUserId(deletedUserId, tx)).toBeNull();
+        expect(await repository.findByUserId(plainUserId, tx)).toBeNull();
+      });
+    });
+  });
+
+  describe("findBranches", () => {
+    it("returns only this restaurant's branches, inactive ones too, each with its city", async () => {
+      await withRollback(async (tx) => {
+        const mine = await repository.createRestaurant({ userId: await createUser(tx), name: "Mine" }, tx);
+        const other = await repository.createRestaurant({ userId: await createUser(tx), name: "Other" }, tx);
+        const cityId = await createCity(tx, `Giza ${randomUUID()}`);
+        const first = await repository.createBranch(mine.id, newBranch(cityId, "First"), tx);
+        const second = await repository.createBranch(mine.id, newBranch(cityId, "Second"), tx);
+        await tx.orm.public.RestaurantBranch.where({ id: second.id }).updateAndCount({ isActive: false });
+        await repository.createBranch(other.id, newBranch(cityId, "Not mine"), tx);
+
+        const branches = await repository.findBranches(mine.id, tx);
+
+        expect(branches.map((branch) => branch.id).sort()).toStrictEqual([first.id, second.id].sort());
+        expect(branches[0]?.city).toStrictEqual({ id: cityId, name: expect.stringMatching(/^Giza /), country: "Egypt" });
       });
     });
   });

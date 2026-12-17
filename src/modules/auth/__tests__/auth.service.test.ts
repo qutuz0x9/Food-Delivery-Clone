@@ -12,6 +12,13 @@ import type {
   DriversService,
   NewDriverProfile,
 } from "../../drivers/index.js";
+import { BranchCityNotAvailableError } from "../../restaurants/restaurants.errors.js";
+import type {
+  NewRestaurantProfile,
+  RegisteredRestaurantResponse,
+  RestaurantProfileResponse,
+  RestaurantsService,
+} from "../../restaurants/index.js";
 import {
   AccessTokenExpiredError,
   AccountNotActiveError,
@@ -21,6 +28,7 @@ import {
   InvalidRefreshTokenError,
   NotACustomerError,
   NotADriverError,
+  NotARestaurantError,
   PhoneNumberInUseError,
 } from "../auth.errors.js";
 import type {
@@ -41,8 +49,10 @@ import {
 import type {
   LoginCustomerInput,
   LoginDriverInput,
+  LoginRestaurantInput,
   RegisterCustomerInput,
   RegisterDriverInput,
+  RegisterRestaurantInput,
 } from "../auth.validation.js";
 import type { AccessTokenClaims, TokenService } from "../token.service.js";
 
@@ -100,6 +110,51 @@ const driverProfile: DriverProfileResponse = {
   vehicle: null,
   createdAt: "2026-12-17T10:00:00.000Z",
   updatedAt: "2026-12-17T10:00:00.000Z",
+};
+
+const restaurantBranch = {
+  id: "branch-1",
+  label: "Ramses Branch",
+  city: { id: "city-1", name: "Cairo", country: "Egypt" },
+  street: "15 Ramses St",
+  building: null,
+  latitude: 30.0561,
+  longitude: 31.2394,
+  availabilityStatus: "closed",
+  isActive: true,
+  createdAt: "2026-12-17T10:00:00.000Z",
+  updatedAt: null,
+} as const;
+
+const restaurantProfile: RestaurantProfileResponse = {
+  id: "restaurant-1",
+  name: "Nile Grill House",
+  description: null,
+  email: "contact@nilegrill.example.com",
+  phoneNumber: "+201234567890",
+  logoUrl: null,
+  coverImageUrl: null,
+  status: "pending",
+  minimumOrderAmount: 0,
+  deliveryFee: 0,
+  estimatedDeliveryTime: null,
+  ratingAverage: 0,
+  ratingCount: 0,
+  branches: [restaurantBranch],
+  createdAt: "2026-12-17T10:00:00.000Z",
+  updatedAt: null,
+};
+
+const registeredRestaurant: RegisteredRestaurantResponse = {
+  restaurant: {
+    id: "restaurant-1",
+    name: "Nile Grill House",
+    email: "contact@nilegrill.example.com",
+    phoneNumber: "+201234567890",
+    status: "pending",
+    createdAt: "2026-12-17T10:00:00.000Z",
+  },
+  branch: restaurantBranch,
 };
 
 const refreshToken: IssuedRefreshToken = {
@@ -204,6 +259,21 @@ const setup = () => {
         driverProfile,
     ),
   };
+  const restaurants = {
+    assertBranchCityAvailable: vi.fn(
+      async (_cityId: string): Promise<void> => undefined,
+    ),
+    createProfile: vi.fn(
+      async (
+        _input: NewRestaurantProfile,
+        _client: unknown,
+      ): Promise<RegisteredRestaurantResponse> => registeredRestaurant,
+    ),
+    findProfileByUserId: vi.fn(
+      async (_userId: string): Promise<RestaurantProfileResponse | null> =>
+        restaurantProfile,
+    ),
+  };
   const hasher = {
     hash: vi.fn(async () => "hashed-password"),
     verify: vi.fn(
@@ -225,6 +295,7 @@ const setup = () => {
     authRepository as unknown as AuthRepository,
     customers as unknown as CustomersService,
     drivers as unknown as DriversService,
+    restaurants as unknown as RestaurantsService,
     hasher as unknown as PasswordHasher,
     tokens as unknown as TokenService,
   );
@@ -235,6 +306,7 @@ const setup = () => {
     authRepository,
     customers,
     drivers,
+    restaurants,
     hasher,
     tokens,
   };
@@ -1315,6 +1387,329 @@ describe("AuthService", () => {
       ).toBe("old-token-hash");
       expect(authRepository.revokeTokenChain.mock.calls[0]?.slice(0, 2)).toEqual(
         ["token-old", REVOKED_REASONS.logout],
+      );
+    });
+  });
+
+  describe("registerRestaurant", () => {
+    const restaurantInput: RegisterRestaurantInput = {
+      name: "Nile Grill House",
+      email: "Contact@NileGrill.example.com",
+      password: "StrongPassword123!",
+      phoneNumber: "+201234567890",
+      description: "Authentic Egyptian grills.",
+      branch: {
+        label: "Ramses Branch",
+        cityId: "city-1",
+        street: "15 Ramses St",
+        latitude: 30.0561,
+        longitude: 31.2394,
+      },
+    };
+
+    const expectNothingWritten = (fakes: ReturnType<typeof setup>): void => {
+      expect(fakes.hasher.hash).not.toHaveBeenCalled();
+      expect(fakes.db.transaction).not.toHaveBeenCalled();
+      expect(fakes.authRepository.createUser).not.toHaveBeenCalled();
+      expect(fakes.restaurants.createProfile).not.toHaveBeenCalled();
+    };
+
+    it("creates the user, the Restaurant role, the restaurant and its branch in one transaction", async () => {
+      const { service, tx, db, authRepository, restaurants } = setup();
+      authRepository.findRoleIdByName.mockResolvedValue("role-restaurant");
+
+      const result = await service.registerRestaurant(restaurantInput);
+
+      expect(result).toStrictEqual(registeredRestaurant);
+      expect(db.transaction).toHaveBeenCalledTimes(1);
+      expect(authRepository.findRoleIdByName).toHaveBeenCalledExactlyOnceWith(
+        ROLE_NAMES.restaurant,
+      );
+      expect(authRepository.createUser).toHaveBeenCalledExactlyOnceWith(
+        {
+          email: "Contact@NileGrill.example.com",
+          normalizedEmail: "contact@nilegrill.example.com",
+          passwordHash: "hashed-password",
+          phoneNumber: "+201234567890",
+        },
+        tx,
+      );
+      expect(authRepository.assignRole).toHaveBeenCalledExactlyOnceWith(
+        "user-1",
+        "role-restaurant",
+        tx,
+      );
+      expect(restaurants.createProfile).toHaveBeenCalledExactlyOnceWith(
+        {
+          userId: "user-1",
+          name: "Nile Grill House",
+          description: "Authentic Egyptian grills.",
+          branch: restaurantInput.branch,
+        },
+        tx,
+      );
+    });
+
+    it("issues no tokens, because the restaurant logs in after registering", async () => {
+      const { service, authRepository, tokens } = setup();
+
+      await service.registerRestaurant(restaurantInput);
+
+      expect(authRepository.createRefreshToken).not.toHaveBeenCalled();
+      expect(tokens.createRefreshToken).not.toHaveBeenCalled();
+      expect(tokens.signAccessToken).not.toHaveBeenCalled();
+    });
+
+    it("stores a hash of the password, never the plain password", async () => {
+      const { service, hasher } = setup();
+
+      await service.registerRestaurant(restaurantInput);
+
+      expect(hasher.hash).toHaveBeenCalledExactlyOnceWith("StrongPassword123!");
+    });
+
+    it("throws EmailAlreadyExistsError and writes nothing when the email is taken in any case", async () => {
+      const fakes = setup();
+      fakes.authRepository.findUserByNormalizedEmail.mockResolvedValue(
+        createdUser,
+      );
+
+      await expect(
+        fakes.service.registerRestaurant(restaurantInput),
+      ).rejects.toBeInstanceOf(EmailAlreadyExistsError);
+      expect(
+        fakes.authRepository.findUserByNormalizedEmail,
+      ).toHaveBeenCalledExactlyOnceWith("contact@nilegrill.example.com");
+      expectNothingWritten(fakes);
+    });
+
+    it("throws PhoneNumberInUseError and writes nothing when the phone number is taken", async () => {
+      const fakes = setup();
+      fakes.authRepository.findUserByPhoneNumber.mockResolvedValue(
+        createdUser,
+      );
+
+      await expect(
+        fakes.service.registerRestaurant(restaurantInput),
+      ).rejects.toBeInstanceOf(PhoneNumberInUseError);
+      expect(
+        fakes.authRepository.findUserByPhoneNumber,
+      ).toHaveBeenCalledExactlyOnceWith("+201234567890");
+      expectNothingWritten(fakes);
+    });
+
+    it("throws BranchCityNotAvailableError and writes nothing when the branch city is unknown or inactive", async () => {
+      const fakes = setup();
+      fakes.restaurants.assertBranchCityAvailable.mockRejectedValue(
+        new BranchCityNotAvailableError(),
+      );
+
+      await expect(
+        fakes.service.registerRestaurant(restaurantInput),
+      ).rejects.toBeInstanceOf(BranchCityNotAvailableError);
+      expect(
+        fakes.restaurants.assertBranchCityAvailable,
+      ).toHaveBeenCalledExactlyOnceWith("city-1");
+      expectNothingWritten(fakes);
+    });
+
+    it("fails with a plain (500) error and writes nothing when the Restaurant role is missing", async () => {
+      const fakes = setup();
+      fakes.authRepository.findRoleIdByName.mockResolvedValue(null);
+
+      await expect(
+        fakes.service.registerRestaurant(restaurantInput),
+      ).rejects.toThrow('Role "Restaurant" is missing');
+      expectNothingWritten(fakes);
+    });
+
+    it("rethrows a failure of the profile write, so the transaction rolls back", async () => {
+      const { service, restaurants } = setup();
+      const failure = new Error("branch write failed");
+      restaurants.createProfile.mockRejectedValue(failure);
+
+      await expect(service.registerRestaurant(restaurantInput)).rejects.toBe(
+        failure,
+      );
+    });
+  });
+
+  describe("loginRestaurant", () => {
+    const loginInput: LoginRestaurantInput = {
+      email: "Contact@NileGrill.example.com",
+      password: "StrongPassword123!",
+    };
+    const asUser = (overrides: Partial<UserRow>): UserRow =>
+      ({ ...createdUser, ...overrides }) as UserRow;
+
+    const expectNothingIssued = (fakes: ReturnType<typeof setup>): void => {
+      expect(fakes.authRepository.createRefreshToken).not.toHaveBeenCalled();
+      expect(fakes.tokens.signAccessToken).not.toHaveBeenCalled();
+    };
+
+    it("returns the restaurant profile and both tokens, signed with the Restaurant role", async () => {
+      const { service, authRepository, restaurants, tokens } = setup();
+      authRepository.findUserByNormalizedEmail.mockResolvedValue(createdUser);
+
+      const result = await service.loginRestaurant(loginInput, context);
+
+      expect(result).toStrictEqual({
+        restaurant: restaurantProfile,
+        accessToken: "access-token",
+        refreshToken,
+      });
+      expect(
+        authRepository.findUserByNormalizedEmail,
+      ).toHaveBeenCalledExactlyOnceWith("contact@nilegrill.example.com");
+      expect(restaurants.findProfileByUserId).toHaveBeenCalledExactlyOnceWith(
+        "user-1",
+      );
+      expect(authRepository.createRefreshToken).toHaveBeenCalledExactlyOnceWith({
+        userId: "user-1",
+        tokenHash: "refresh-token-hash",
+        expiresAt: refreshToken.expiresAt,
+        ipAddress: "203.0.113.7",
+      });
+      expect(tokens.signAccessToken).toHaveBeenCalledExactlyOnceWith({
+        userId: "user-1",
+        role: ROLE_NAMES.restaurant,
+      });
+    });
+
+    it.each(["pending", "rejected"] as const)(
+      "lets a %s restaurant log in",
+      async (status) => {
+        const { service, authRepository, restaurants } = setup();
+        authRepository.findUserByNormalizedEmail.mockResolvedValue(createdUser);
+        restaurants.findProfileByUserId.mockResolvedValue({
+          ...restaurantProfile,
+          status,
+        });
+
+        const result = await service.loginRestaurant(loginInput, context);
+
+        expect(result.restaurant.status).toBe(status);
+        expect(result.accessToken).toBe("access-token");
+      },
+    );
+
+    it("throws InvalidCredentialsError for a wrong password, before looking at the restaurant profile", async () => {
+      const fakes = setup();
+      fakes.authRepository.findUserByNormalizedEmail.mockResolvedValue(
+        createdUser,
+      );
+      fakes.hasher.verify.mockResolvedValue(false);
+
+      await expect(
+        fakes.service.loginRestaurant(loginInput, context),
+      ).rejects.toBeInstanceOf(InvalidCredentialsError);
+      expect(fakes.restaurants.findProfileByUserId).not.toHaveBeenCalled();
+      expectNothingIssued(fakes);
+    });
+
+    it("answers a suspended account with no restaurant profile with 401, not 403, so it doesn't reveal the account", async () => {
+      const fakes = setup();
+      fakes.authRepository.findUserByNormalizedEmail.mockResolvedValue(
+        asUser({ accountStatus: "suspended" }),
+      );
+      fakes.restaurants.findProfileByUserId.mockResolvedValue(null);
+
+      await expect(
+        fakes.service.loginRestaurant(loginInput, context),
+      ).rejects.toBeInstanceOf(InvalidCredentialsError);
+      expectNothingIssued(fakes);
+    });
+
+    it.each<[InactiveAccountStatus, string]>([
+      ["inactive", "ACCOUNT_INACTIVE"],
+      ["locked", "ACCOUNT_LOCKED"],
+      ["suspended", "ACCOUNT_SUSPENDED"],
+    ])(
+      "throws a 403 AccountNotActiveError for a %s restaurant account with the right password",
+      async (status, code) => {
+        const fakes = setup();
+        fakes.authRepository.findUserByNormalizedEmail.mockResolvedValue(
+          asUser({ accountStatus: status }),
+        );
+
+        const error: unknown = await fakes.service
+          .loginRestaurant(loginInput, context)
+          .catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(AccountNotActiveError);
+        expect(error).toMatchObject({ statusCode: 403, code });
+        expectNothingIssued(fakes);
+      },
+    );
+  });
+
+  describe("refreshRestaurant", () => {
+    const withStoredToken = (): ReturnType<typeof setup> => {
+      const fakes = setup();
+      fakes.authRepository.findRefreshTokenByHash.mockResolvedValue(
+        storedToken(),
+      );
+      return fakes;
+    };
+
+    it("rotates the token in one transaction and signs a Restaurant access token", async () => {
+      const { service, tx, authRepository, restaurants, tokens } =
+        withStoredToken();
+
+      const result = await service.refreshRestaurant("raw-old-token", context);
+
+      expect(result).toStrictEqual({ accessToken: "access-token", refreshToken });
+      expect(restaurants.findProfileByUserId).toHaveBeenCalledExactlyOnceWith(
+        "user-1",
+      );
+      expect(
+        authRepository.revokeRefreshTokenIfActive,
+      ).toHaveBeenCalledExactlyOnceWith(
+        "token-old",
+        { reason: REVOKED_REASONS.rotated, replacedByToken: "token-new" },
+        tx,
+      );
+      expect(tokens.signAccessToken).toHaveBeenCalledExactlyOnceWith({
+        userId: "user-1",
+        role: ROLE_NAMES.restaurant,
+      });
+    });
+
+    it("throws a 403 NotARestaurantError and rotates nothing when the token belongs to a user with no restaurant profile", async () => {
+      const fakes = withStoredToken();
+      fakes.restaurants.findProfileByUserId.mockResolvedValue(null);
+
+      await expect(
+        fakes.service.refreshRestaurant("raw-old-token", context),
+      ).rejects.toBeInstanceOf(NotARestaurantError);
+      expect(fakes.authRepository.revokeTokenChain).not.toHaveBeenCalled();
+      expect(
+        fakes.authRepository.revokeRefreshTokenIfActive,
+      ).not.toHaveBeenCalled();
+      expect(fakes.tokens.signAccessToken).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("logoutRestaurant", () => {
+    it("resolves and reads nothing without a token", async () => {
+      const { service, authRepository } = setup();
+
+      await expect(service.logoutRestaurant(undefined)).resolves.toBeUndefined();
+      expect(authRepository.findRefreshTokenByHash).not.toHaveBeenCalled();
+    });
+
+    it("looks the row up by the token's hash and revokes its chain with reason logout", async () => {
+      const { service, authRepository, tokens } = setup();
+      authRepository.findRefreshTokenByHash.mockResolvedValue(storedToken());
+
+      await service.logoutRestaurant("raw-old-token");
+
+      expect(tokens.hashRefreshToken).toHaveBeenCalledExactlyOnceWith(
+        "raw-old-token",
+      );
+      expect(authRepository.revokeTokenChain).toHaveBeenCalledExactlyOnceWith(
+        "token-old",
+        REVOKED_REASONS.logout,
       );
     });
   });

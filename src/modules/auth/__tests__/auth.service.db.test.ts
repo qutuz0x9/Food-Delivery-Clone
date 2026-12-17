@@ -9,20 +9,22 @@ import { CitiesRepository } from "../../cities/cities.repository.js";
 import { CitiesService } from "../../cities/cities.service.js";
 import type { CustomersService } from "../../customers/index.js";
 import { PlateNumberInUseError } from "../../drivers/drivers.errors.js";
-import { NotADriverError } from "../auth.errors.js";
+import { NotADriverError, NotARestaurantError } from "../auth.errors.js";
 import { DriversRepository } from "../../drivers/drivers.repository.js";
 import { DriversService } from "../../drivers/drivers.service.js";
+import { RestaurantsRepository } from "../../restaurants/restaurants.repository.js";
+import { RestaurantsService } from "../../restaurants/restaurants.service.js";
 import { AccountsService } from "../accounts.service.js";
 import { AuthRepository } from "../auth.repository.js";
 import { AuthService } from "../auth.service.js";
 import { ROLE_NAMES } from "../auth.types.js";
-import type { RegisterDriverInput } from "../auth.validation.js";
+import type { RegisterDriverInput, RegisterRestaurantInput } from "../auth.validation.js";
 import { TokenService } from "../token.service.js";
 
 const PASSWORD = "StrongPassword123!";
 const createdEmails: string[] = [];
 const createdCityIds: string[] = [];
-let createdRoleId: string | null = null;
+const createdRoleIds: string[] = [];
 
 const uniqueDigits = (length: number): string => randomUUID().replace(/\D/g, "").padEnd(length, "7").slice(0, length);
 
@@ -56,6 +58,8 @@ const registerInput = (cityId: string, plateNumber: string): RegisterDriverInput
 
 const setup = () => {
   const driversRepository = new DriversRepository(db);
+  const restaurantsRepository = new RestaurantsRepository(db);
+  const citiesService = new CitiesService(new CitiesRepository(db));
   const service = new AuthService(
     db,
     new AuthRepository(db),
@@ -63,13 +67,37 @@ const setup = () => {
     new DriversService(
       db,
       driversRepository,
-      new CitiesService(new CitiesRepository(db)),
+      citiesService,
       new AccountsService(db, new AuthRepository(db), new PasswordHasher()),
     ),
+    new RestaurantsService(restaurantsRepository, citiesService),
     new PasswordHasher(),
     new TokenService({ accessSecret: "test-access-secret-at-least-32-chars!!", accessTtlSeconds: 900, refreshTtlDays: 7 }),
   );
-  return { service, driversRepository };
+  return { service, driversRepository, restaurantsRepository };
+};
+
+const restaurantInput = (cityId: string): RegisterRestaurantInput => {
+  const email = `restaurant-${randomUUID()}@example.com`;
+  createdEmails.push(email);
+  return {
+    name: "Nile Grill House",
+    email,
+    password: PASSWORD,
+    phoneNumber: `+2012${uniqueDigits(8)}`,
+    branch: { label: "Ramses Branch", cityId, street: "15 Ramses St", latitude: 30.0561, longitude: 31.2394 },
+  };
+};
+
+const restaurantRowsFor = async (email: string) => {
+  const user = await db.orm.identity.User.where({ normalizedEmail: email }).first();
+  if (!user) return { user: null, roles: 0, restaurant: null, branches: 0 };
+  const roles = await db.orm.identity.UserRole.where({ userId: user.id }).all();
+  const restaurant = await db.orm.public.Restaurant.where({ userId: user.id }).first();
+  const branches = restaurant
+    ? await db.orm.public.RestaurantBranch.where({ restaurantId: restaurant.id }).all()
+    : [];
+  return { user, roles: roles.length, restaurant, branches: branches.length };
 };
 
 const rowsFor = async (email: string) => {
@@ -82,10 +110,10 @@ const rowsFor = async (email: string) => {
 
 beforeAll(async () => {
   assertTestDatabase();
-  const existing = await db.orm.identity.Role.where({ normalizedName: "DRIVER" }).first();
-  if (!existing) {
-    const role = await db.orm.identity.Role.create({ name: ROLE_NAMES.driver, normalizedName: "DRIVER" });
-    createdRoleId = role.id;
+  for (const name of [ROLE_NAMES.driver, ROLE_NAMES.restaurant]) {
+    const normalizedName = name.toUpperCase();
+    const existing = await db.orm.identity.Role.where({ normalizedName }).first();
+    if (!existing) createdRoleIds.push((await db.orm.identity.Role.create({ name, normalizedName })).id);
   }
 });
 
@@ -102,6 +130,11 @@ afterEach(async () => {
       await db.orm.public.DriverVehicle.where({ driverId: driver.id }).deleteAndCount();
       await db.orm.public.Driver.where({ id: driver.id }).deleteAndCount();
     }
+    const restaurant = await db.orm.public.Restaurant.where({ userId: user.id }).first();
+    if (restaurant) {
+      await db.orm.public.RestaurantBranch.where({ restaurantId: restaurant.id }).deleteAndCount();
+      await db.orm.public.Restaurant.where({ id: restaurant.id }).deleteAndCount();
+    }
     await db.orm.identity.RefreshToken.where({ userId: user.id }).deleteAndCount();
     await db.orm.identity.UserRole.where({ userId: user.id }).deleteAndCount();
     await db.orm.identity.User.where({ id: user.id }).deleteAndCount();
@@ -110,7 +143,9 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
-  if (createdRoleId !== null && !keepTestData) await db.orm.identity.Role.where({ id: createdRoleId }).deleteAndCount();
+  if (!keepTestData) {
+    for (const id of createdRoleIds) await db.orm.identity.Role.where({ id }).deleteAndCount();
+  }
   await db.close();
 });
 
@@ -197,6 +232,67 @@ describe("AuthService (database)", () => {
         NotADriverError,
       );
 
+      const tokens = await db.orm.identity.RefreshToken.where({ userId: user?.id ?? "" }).all();
+      expect(tokens).toHaveLength(1);
+      expect(tokens[0]?.revokedAt).toBeNull();
+    });
+  });
+
+  describe("registerRestaurant", () => {
+    it("commits the user, the Restaurant role, the pending restaurant and its closed branch together", async () => {
+      const { service } = setup();
+      const input = restaurantInput(await createCity());
+
+      const result = await service.registerRestaurant(input);
+
+      const rows = await restaurantRowsFor(input.email);
+      expect(rows.roles).toBe(1);
+      expect(rows.branches).toBe(1);
+      expect(rows.restaurant).toMatchObject({ id: result.restaurant.id, status: "pending" });
+      expect(result.branch).toMatchObject({ availabilityStatus: "closed", isActive: true, latitude: 30.0561 });
+    });
+
+    it("rolls back the user, the role and the restaurant when the branch write fails", async () => {
+      const { service, restaurantsRepository } = setup();
+      vi.spyOn(restaurantsRepository, "createBranch").mockRejectedValueOnce(new Error("branch write failed"));
+      const input = restaurantInput(await createCity());
+
+      await expect(service.registerRestaurant(input)).rejects.toThrow("branch write failed");
+
+      expect(await restaurantRowsFor(input.email)).toStrictEqual({ user: null, roles: 0, restaurant: null, branches: 0 });
+    });
+  });
+
+  describe("loginRestaurant and refreshRestaurant", () => {
+    it("logs a just-registered pending restaurant in and rotates its token", async () => {
+      const { service } = setup();
+      const input = restaurantInput(await createCity());
+      await service.registerRestaurant(input);
+
+      const login = await service.loginRestaurant({ email: input.email, password: PASSWORD }, { ipAddress: null });
+      const refreshed = await service.refreshRestaurant(login.refreshToken.token, { ipAddress: null });
+
+      expect(login.restaurant.status).toBe("pending");
+      expect(login.restaurant.branches).toHaveLength(1);
+      const { user } = await restaurantRowsFor(input.email);
+      const tokens = await db.orm.identity.RefreshToken.where({ userId: user?.id ?? "" }).all();
+      const old = tokens.find((token) => token.id !== refreshed.refreshToken.id);
+      expect(tokens).toHaveLength(2);
+      expect(old?.revokedReason).toBe("rotated");
+      expect(old?.replacedByToken).toBe(refreshed.refreshToken.id);
+    });
+
+    it("answers 403 to a driver's refresh token on the restaurant route, and leaves the token live", async () => {
+      const { service } = setup();
+      const driver = registerInput(await createCity(), `P-${uniqueDigits(10)}`);
+      await service.registerDriver(driver);
+      const login = await service.loginDriver({ email: driver.email, password: PASSWORD }, { ipAddress: null });
+
+      await expect(service.refreshRestaurant(login.refreshToken.token, { ipAddress: null })).rejects.toBeInstanceOf(
+        NotARestaurantError,
+      );
+
+      const { user } = await rowsFor(driver.email);
       const tokens = await db.orm.identity.RefreshToken.where({ userId: user?.id ?? "" }).all();
       expect(tokens).toHaveLength(1);
       expect(tokens[0]?.revokedAt).toBeNull();

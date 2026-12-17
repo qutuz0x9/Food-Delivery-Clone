@@ -325,12 +325,13 @@ registerRestaurant:
     description: |
       Creates a new restaurant account.
 
-      Validates the supplied information, verifies email uniqueness,
-      creates the underlying user identity, and creates the restaurant
-      profile together with its first branch. The new restaurant is
-      created with `pending` status and cannot receive orders until an
-      administrator approves it. The first branch is created `closed`;
-      more branches are added with the branch endpoints.
+      The registration validates the supplied information, verifies that the email (case-insensitive) and the phone number are unique (`409` if one is taken), and creates the user identity, the restaurant profile and its first branch. The restaurant starts `pending` and cannot receive orders until an administrator approves it. The first branch starts `closed` and active; more branches are added with the branch endpoints.
+
+      The branch city must be an active city (`GET /cities`); an unknown or inactive `branch.cityId` answers `400` on that field.
+
+      All four rows (`users`, the Restaurant role in `user_roles`, `restaurants` and `restaurant_branches`) are written in one transaction, so a failure on any of them saves nothing. Registration issues no tokens: the restaurant logs in next (`POST /restaurants/auth/login`).
+
+      Each IP address may register 5 times an hour (a limit of its own, apart from login); the next attempt gets `429` with a `Retry-After` header.
 
     operationId: registerRestaurant
 
@@ -461,6 +462,9 @@ registerRestaurant:
       "409":
         $ref: "../responses/common.yaml#/Conflict"
 
+      "429":
+        $ref: "../responses/common.yaml#/TooManyRequests"
+
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"
 
@@ -473,18 +477,13 @@ loginRestaurant:
     description: |
       Authenticates a restaurant using its email and password.
 
-      On success, issues a JWT access token in the response body and a
-      refresh token in an `HttpOnly` cookie (`Set-Cookie`); the refresh
-      token is never returned in the body. A
-      restaurant may log in regardless of its approval `status`, but
-      other endpoints may reject actions until the restaurant is
-      `approved`.
+      On success, issues a JWT access token in the response body and a refresh token in an `HttpOnly` cookie (`Set-Cookie`) scoped to `Path=/api/v1/restaurants/auth`, so the browser sends it back only to the restaurant auth routes; the refresh token is never returned in the body. A restaurant may log in whatever its approval `status` (`pending`, `approved` or `rejected`), but other endpoints may reject actions until the restaurant is `approved`.
 
-      Only accounts whose `account_status` is `active` can log in.
-      A `suspended`, `locked` or `inactive` account is rejected with
-      `403`, and only after the email and password have been verified,
-      so the response does not reveal whether an email is registered.
-      Suspension is an account-level state, not a restaurant `status`.
+      An unknown email, a soft-deleted account, a wrong password and an account with no restaurant profile all get the same `401 INVALID_CREDENTIALS`, so nobody can test which emails are registered or which accounts are restaurants.
+
+      Only accounts whose `account_status` is `active` can log in. A `suspended`, `locked` or `inactive` account is rejected with `403`, and only after the email, the password and the restaurant profile have been verified, so the response does not reveal whether an email is registered. Suspension is an account-level state, not a restaurant `status`.
+
+      Each IP address may try 10 times every 15 minutes, shared with the customer and driver logins; the next attempt gets `429` with a `Retry-After` header.
 
     operationId: loginRestaurant
 
@@ -521,11 +520,11 @@ loginRestaurant:
         headers:
           Set-Cookie:
             description: |
-              Sets the `refreshToken` cookie. It is `HttpOnly`, `Secure` and `SameSite=Strict`, so scripts cannot read it
+              Sets the `refreshToken` cookie. It is `HttpOnly`, `Secure` (in production) and `SameSite=Strict`, so scripts cannot read it
               and the browser sends it back on its own. It is never returned in the response body.
             schema:
               type: string
-            example: refreshToken=9f8e7d6c-5b4a-3c2d-1e0f-a1b2c3d4e5f6; HttpOnly; Secure; SameSite=Strict
+            example: refreshToken=9f8e7d6c-5b4a-3c2d-1e0f-a1b2c3d4e5f6; Max-Age=604800; Path=/api/v1/restaurants/auth; HttpOnly; Secure; SameSite=Strict
         content:
           application/json:
             schema:
@@ -576,6 +575,9 @@ loginRestaurant:
       "403":
         $ref: "../responses/common.yaml#/Forbidden"
 
+      "429":
+        $ref: "../responses/common.yaml#/TooManyRequests"
+
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"
 
@@ -585,38 +587,37 @@ logoutRestaurant:
       - Auth
 
     summary: Log out a restaurant
-    description: |
-      Logs out the currently authenticated restaurant by revoking the
-      refresh token, ending the session securely.
 
-      The refresh token is read from the `refreshToken` HttpOnly cookie
-      set during login — it is not accepted in the request body or as
-      a query parameter. The response clears the cookie.
+    description: |
+      Ends the restaurant's session: revokes the refresh token from the `refreshToken` HttpOnly cookie and every token rotated from it, then clears the cookie.
+
+      No access token is needed: holding the refresh token is enough to end it, so a restaurant whose access token has expired can still log out. The access token itself stays valid until it expires; the client discards it.
+
+      Logout is idempotent: with no cookie, an unknown token or a token that is already revoked or expired, it still answers 200 and clears the cookie, because the client is logged out either way. Only a server error answers otherwise, and then the cookie is kept so the client can retry.
 
     operationId: logoutRestaurant
 
-    security:
-      - bearerAuth: []
+    security: []
 
     parameters:
       - name: refreshToken
         in: cookie
-        required: true
+        required: false
         description: |
           Refresh token set by the restaurant login response. The browser sends it automatically. It is not
-          accepted in the request body or as a query parameter.
+          accepted in the request body or as a query parameter. Without it, logout still answers 200.
         schema:
           type: string
 
     responses:
       "200":
-        description: Restaurant logged out successfully
+        description: Restaurant logged out successfully (also when there was no session to end)
         headers:
           Set-Cookie:
             description: Expires the `refreshToken` cookie so the browser discards it.
             schema:
               type: string
-            example: refreshToken=; Max-Age=0; HttpOnly; Secure; SameSite=Strict
+            example: refreshToken=; Path=/api/v1/restaurants/auth; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure; SameSite=Strict
         content:
           application/json:
             schema:
@@ -625,12 +626,6 @@ logoutRestaurant:
               success: true
               message: Logged out successfully
               data: null
-
-      "401":
-        $ref: "../responses/common.yaml#/Unauthorized"
-
-      "403":
-        $ref: "../responses/common.yaml#/Forbidden"
 
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"
@@ -659,6 +654,8 @@ refreshRestaurant:
       or revoked, with `403` if the token belongs to a non-restaurant account or
       the account's `account_status` is no longer `active`.
 
+      `refresh_tokens` has no role, so the token's user must have a restaurant profile; a customer's or a driver's token gets `403` and nothing is rotated.
+
     operationId: refreshRestaurant
 
     security: []
@@ -679,11 +676,11 @@ refreshRestaurant:
         headers:
           Set-Cookie:
             description: |
-              Replaces the `refreshToken` cookie with the rotated token. It is `HttpOnly`, `Secure` and
+              Replaces the `refreshToken` cookie with the rotated token. It is `HttpOnly`, `Secure` (in production) and
               `SameSite=Strict`, and is never returned in the response body.
             schema:
               type: string
-            example: refreshToken=3b2a1c0d-9e8f-4a7b-8c6d-5e4f3a2b1c0d; HttpOnly; Secure; SameSite=Strict
+            example: refreshToken=3b2a1c0d-9e8f-4a7b-8c6d-5e4f3a2b1c0d; Max-Age=604800; Path=/api/v1/restaurants/auth; HttpOnly; Secure; SameSite=Strict
         content:
           application/json:
             schema:

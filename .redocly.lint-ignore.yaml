@@ -6,6 +6,7 @@ docs/api/paths/city.yaml:
 docs/api/paths/restaurant.yaml:
   operation-4xx-response:
     - '#/listCuisines/get/responses'
+    - '#/logoutRestaurant/post/responses'
   no-invalid-media-type-examples:
     - >-
       #/registerRestaurant/post/requestBody/content/application~1json/examples/emptyBody/value

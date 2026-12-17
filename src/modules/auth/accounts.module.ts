@@ -12,3 +12,9 @@ export const refreshCookie: RefreshCookieConfig = {
   secure: env.NODE_ENV === "production",
   path: "/api/v1/auth",
 };
+
+// Restaurant auth lives under /restaurants/auth, so the browser would never send a cookie scoped to /api/v1/auth.
+export const restaurantRefreshCookie: RefreshCookieConfig = {
+  secure: env.NODE_ENV === "production",
+  path: "/api/v1/restaurants/auth",
+};
