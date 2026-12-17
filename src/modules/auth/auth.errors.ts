@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, UnauthorizedError } from "../../common/errors/http-errors.js";
+import { BadRequestError, ConflictError, ForbiddenError, UnauthorizedError } from "../../common/errors/http-errors.js";
 import type { InactiveAccountStatus } from "./auth.types.js";
 
 // One error for unknown email, deleted account and wrong password, so emails can't be enumerated.
@@ -8,9 +8,12 @@ export class InvalidCredentialsError extends UnauthorizedError {
   }
 }
 
-export class InvalidCurrentPasswordError extends UnauthorizedError {
+const CURRENT_PASSWORD_INCORRECT = "Current password is incorrect";
+
+// 400, not 401: the access token is valid, and many clients refresh and retry on every 401.
+export class InvalidCurrentPasswordError extends BadRequestError {
   constructor() {
-    super("Current password is incorrect", "INVALID_CURRENT_PASSWORD");
+    super(CURRENT_PASSWORD_INCORRECT, "INVALID_CURRENT_PASSWORD", { currentPassword: CURRENT_PASSWORD_INCORRECT });
   }
 }
 

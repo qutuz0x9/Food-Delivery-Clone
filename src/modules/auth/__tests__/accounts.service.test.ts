@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PasswordHasher } from "../../../common/password-hasher.js";
-import type { DbClient, Tx } from "../../../prisma/db.js";
+import type { DbClient, TransactionRunner, Tx } from "../../../prisma/db.js";
 import { AccountsService } from "../accounts.service.js";
 import { InvalidCurrentPasswordError, PhoneNumberInUseError } from "../auth.errors.js";
 import type { AuthRepository, UserRow } from "../auth.repository.js";
@@ -24,15 +24,21 @@ const setup = (found: UserRow | null = user, passwordMatches = true) => {
     revokeAllRefreshTokens: vi.fn(
       async (_userId: string, _reason: RevokedReason, _client?: DbClient): Promise<number> => 2,
     ),
+    updatePasswordHash: vi.fn(
+      async (_userId: string, _passwordHash: string, _client?: DbClient): Promise<boolean> => true,
+    ),
   };
   const hasher = {
     verify: vi.fn(async (_password: string, _storedHash: string | null): Promise<boolean> => passwordMatches),
+    hash: vi.fn(async (password: string): Promise<string> => `hashed:${password}`),
   };
+  const db = { transaction: vi.fn(async <T>(work: (client: Tx) => Promise<T>): Promise<T> => work(tx)) };
   const service = new AccountsService(
+    db as unknown as TransactionRunner,
     authRepository as unknown as AuthRepository,
     hasher as unknown as PasswordHasher,
   );
-  return { service, tx, authRepository, hasher };
+  return { service, tx, db, authRepository, hasher };
 };
 
 describe("AccountsService", () => {
@@ -103,6 +109,35 @@ describe("AccountsService", () => {
         service.updateContact(USER_ID, { phoneNumber: "+201111111111", phoneVerifiedAt: null }, tx),
       ).rejects.toThrow(PhoneNumberInUseError);
       expect(authRepository.deleteVerificationCodes).not.toHaveBeenCalled();
+      expect(authRepository.revokeAllRefreshTokens).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("changePassword", () => {
+    const change = { currentPassword: "StrongPassword123!", newPassword: "NewStrongPassword123!" };
+
+    it("saves the new hash and revokes every refresh token in one transaction", async () => {
+      const { service, tx, db, authRepository, hasher } = setup();
+
+      await service.changePassword(USER_ID, change);
+
+      expect(hasher.verify).toHaveBeenCalledExactlyOnceWith("StrongPassword123!", "scrypt$salt$hash");
+      expect(db.transaction).toHaveBeenCalledOnce();
+      expect(authRepository.updatePasswordHash).toHaveBeenCalledExactlyOnceWith(
+        USER_ID,
+        "hashed:NewStrongPassword123!",
+        tx,
+      );
+      expect(authRepository.revokeAllRefreshTokens).toHaveBeenCalledExactlyOnceWith(USER_ID, "password_changed", tx);
+    });
+
+    it("throws InvalidCurrentPasswordError and writes nothing when the current password is wrong", async () => {
+      const { service, db, authRepository, hasher } = setup(user, false);
+
+      await expect(service.changePassword(USER_ID, change)).rejects.toThrow(InvalidCurrentPasswordError);
+      expect(hasher.hash).not.toHaveBeenCalled();
+      expect(db.transaction).not.toHaveBeenCalled();
+      expect(authRepository.updatePasswordHash).not.toHaveBeenCalled();
       expect(authRepository.revokeAllRefreshTokens).not.toHaveBeenCalled();
     });
   });

@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { ROLE_NAMES } from "../auth.types.js";
-import { accessTokenClaimsSchema, loginCustomerSchema, registerCustomerSchema } from "../auth.validation.js";
+import {
+  accessTokenClaimsSchema,
+  changePasswordSchema,
+  loginCustomerSchema,
+  registerCustomerSchema,
+} from "../auth.validation.js";
 
 const valid = {
   email: "John@Example.com",
@@ -164,5 +169,26 @@ describe("accessTokenClaimsSchema", () => {
 
   it.each([["a string", "just-a-string"], ["null", null]])("rejects %s instead of an object", (_case, payload) => {
     expect(accessTokenClaimsSchema.safeParse(payload).success).toBe(false);
+  });
+});
+
+describe("changePasswordSchema", () => {
+  const validChange = {
+    currentPassword: "StrongPassword123!",
+    newPassword: "NewStrongPassword123!",
+    confirmPassword: "NewStrongPassword123!",
+  };
+
+  it("accepts a valid body", () => {
+    expect(changePasswordSchema.safeParse(validChange).success).toBe(true);
+  });
+
+  it("rejects a different confirmPassword on the confirmPassword field", () => {
+    const result = changePasswordSchema.safeParse({ ...validChange, confirmPassword: "newStrongPassword123!" });
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => ({ path: issue.path, message: issue.message }))).toStrictEqual([
+      { path: ["confirmPassword"], message: "Passwords do not match" },
+    ]);
   });
 });

@@ -9,6 +9,7 @@ import {
   EmailAlreadyExistsError,
   InvalidCurrentPasswordError,
 } from "../../auth/auth.errors.js";
+import type { AccountsService, PasswordChange } from "../../auth/accounts.service.js";
 import { ROLE_NAMES, type AuthContext } from "../../auth/auth.types.js";
 import { CustomerProfileController } from "../controllers/customer.controller.js";
 import { DeliveryAddressController } from "../controllers/delivery-address.controller.js";
@@ -67,6 +68,7 @@ const setup = (
   caller: AuthContext = { userId: USER_ID, role: ROLE_NAMES.customer },
   updateProfileLimiter: RequestHandler = passThrough,
   writeAddressLimiter: RequestHandler = passThrough,
+  changePasswordLimiter: RequestHandler = passThrough,
 ) => {
   const getProfile = vi.fn(async (_userId: string): Promise<CustomerProfileResponse> => profile);
   const authenticate = vi.fn(
@@ -76,7 +78,12 @@ const setup = (
   const updateProfile = vi.fn(
     async (_userId: string, _input: UpdateCustomerProfileInput): Promise<CustomerProfileResponse> => profile,
   );
-  const controller = new CustomerProfileController({ getProfile, updateProfile } as unknown as CustomersService);
+  const changePassword = vi.fn(async (_userId: string, _change: PasswordChange): Promise<void> => undefined);
+  const controller = new CustomerProfileController(
+    { getProfile, updateProfile } as unknown as CustomersService,
+    { changePassword } as unknown as AccountsService,
+    { secure: false, path: "/api/v1/auth" },
+  );
   const getOne = vi.fn(async (_userId: string, _addressId: string): Promise<DeliveryAddressResponse> => address);
   const updateOne = vi.fn(
     async (_userId: string, _addressId: string, _input: UpdateDeliveryAddressInput): Promise<DeliveryAddressResponse> =>
@@ -100,10 +107,10 @@ const setup = (
     "/customers",
     createAuthenticate({ authenticate }),
     requireRole(ROLE_NAMES.customer),
-    buildCustomerRouter(controller, updateProfileLimiter, addressController, writeAddressLimiter),
+    buildCustomerRouter(controller, updateProfileLimiter, addressController, writeAddressLimiter, changePasswordLimiter),
   );
   app.use(errorHandler);
-  return { app, getProfile, updateProfile, authenticate, list, createOne, getOne, updateOne, deleteOne };
+  return { app, getProfile, updateProfile, changePassword, authenticate, list, createOne, getOne, updateOne, deleteOne };
 };
 
 describe("GET /customers/me", () => {
@@ -227,7 +234,7 @@ describe("PATCH /customers/me", () => {
     expect(updateProfile).not.toHaveBeenCalled();
   });
 
-  it("answers 401 INVALID_CURRENT_PASSWORD when the current password is wrong", async () => {
+  it("answers 400 INVALID_CURRENT_PASSWORD when the current password is wrong", async () => {
     const { app, updateProfile } = setup();
     updateProfile.mockRejectedValueOnce(new InvalidCurrentPasswordError());
 
@@ -236,11 +243,11 @@ describe("PATCH /customers/me", () => {
       .set("Authorization", "Bearer access-token")
       .send({ email: "ann@example.com", currentPassword: "wrong" });
 
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(400);
     expect(res.body).toStrictEqual({
       success: false,
       message: "Current password is incorrect",
-      error: { code: "INVALID_CURRENT_PASSWORD" },
+      error: { code: "INVALID_CURRENT_PASSWORD", fields: { currentPassword: "Current password is incorrect" } },
     });
   });
 
@@ -292,6 +299,48 @@ describe("PATCH /customers/me", () => {
     expect(limited.body.error.code).toBe("TOO_MANY_REQUESTS");
     expect(other.status).toBe(200);
     expect(updateProfile).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("POST /customers/me/change-password", () => {
+  const change = {
+    currentPassword: "StrongPassword123!",
+    newPassword: "NewStrongPassword123!",
+    confirmPassword: "NewStrongPassword123!",
+  };
+
+  it("answers 200 with null data and clears the refresh cookie", async () => {
+    const { app, changePassword } = setup();
+
+    const res = await request(app)
+      .post("/customers/me/change-password")
+      .set("Authorization", "Bearer access-token")
+      .send(change);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toStrictEqual({ success: true, message: "Password changed successfully", data: null });
+    expect(res.headers["set-cookie"]).toStrictEqual([
+      "refreshToken=; Path=/api/v1/auth; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Strict",
+    ]);
+    expect(changePassword).toHaveBeenCalledExactlyOnceWith(USER_ID, change);
+  });
+
+  it("answers 400 INVALID_CURRENT_PASSWORD on the currentPassword field and keeps the cookie", async () => {
+    const { app, changePassword } = setup();
+    changePassword.mockRejectedValueOnce(new InvalidCurrentPasswordError());
+
+    const res = await request(app)
+      .post("/customers/me/change-password")
+      .set("Authorization", "Bearer access-token")
+      .send({ ...change, currentPassword: "wrong" });
+
+    expect(res.status).toBe(400);
+    expect(res.body).toStrictEqual({
+      success: false,
+      message: "Current password is incorrect",
+      error: { code: "INVALID_CURRENT_PASSWORD", fields: { currentPassword: "Current password is incorrect" } },
+    });
+    expect(res.headers["set-cookie"]).toBeUndefined();
   });
 });
 

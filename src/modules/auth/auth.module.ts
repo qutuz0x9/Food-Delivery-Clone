@@ -4,6 +4,7 @@ import { env } from "../../config/env.js";
 import { createAuthenticate } from "../../middlewares/authenticate.js";
 import { createRateLimiter } from "../../middlewares/rate-limit.js";
 import { db } from "../../prisma/db.js";
+import { refreshCookie } from "./accounts.module.js";
 import { customersService } from "../customers/index.js";
 import { AuthRepository } from "./auth.repository.js";
 import { AuthService } from "./auth.service.js";
@@ -29,10 +30,7 @@ const authService = new AuthService(
 // The Middleware Itself and We will use it in #9 Issues for the GET /customer/me
 export const authenticate = createAuthenticate(authService);
 
-const customerController = new CustomerAuthController(authService, {
-  secure: env.NODE_ENV === "production",
-  path: "/api/v1/auth",
-});
+const customerController = new CustomerAuthController(authService, refreshCookie);
 
 const loginLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, limit: 10 });
 

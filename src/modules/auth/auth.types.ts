@@ -63,6 +63,7 @@ export const REVOKED_REASONS = {
   reuseDetected: "reuse_detected",
   logout: "logout",
   contactChanged: "contact_changed",
+  passwordChanged: "password_changed",
 } as const;
 
 export type RevokedReason = (typeof REVOKED_REASONS)[keyof typeof REVOKED_REASONS];

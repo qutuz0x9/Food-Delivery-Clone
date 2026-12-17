@@ -1,14 +1,15 @@
-import type { CookieOptions, Request, Response } from "express";
+import type { Request, Response } from "express";
 import type { AuthService } from "../auth.service.js";
 import type { IssuedRefreshToken } from "../auth.types.js";
 import type { LoginCustomerInput, RegisterCustomerInput } from "../auth.validation.js";
+import {
+  clearRefreshTokenCookie,
+  REFRESH_TOKEN_COOKIE,
+  refreshCookieOptions,
+  type RefreshCookieConfig,
+} from "../refresh-cookie.js";
 
-export const REFRESH_TOKEN_COOKIE = "refreshToken";
-
-export interface RefreshCookieConfig {
-  readonly secure: boolean;
-  readonly path: string;
-}
+export { REFRESH_TOKEN_COOKIE, type RefreshCookieConfig };
 
 export class CustomerAuthController {
   private readonly authService: AuthService;
@@ -59,19 +60,14 @@ export class CustomerAuthController {
     const cookie: unknown = req.cookies?.[REFRESH_TOKEN_COOKIE];
     await this.authService.logoutCustomer(typeof cookie === "string" ? cookie : undefined);
 
-    // Same options as when it was set: browsers match a cookie by name and path.
-    res.clearCookie(REFRESH_TOKEN_COOKIE, this.refreshCookieOptions());
+    clearRefreshTokenCookie(res, this.cookie);
     res.status(200).json({ success: true, message: "Logged out successfully", data: null });
   };
 
   private setRefreshTokenCookie(res: Response, refreshToken: IssuedRefreshToken): void {
     res.cookie(REFRESH_TOKEN_COOKIE, refreshToken.token, {
-      ...this.refreshCookieOptions(),
+      ...refreshCookieOptions(this.cookie),
       maxAge: refreshToken.expiresAt.getTime() - Date.now(),
     });
-  }
-
-  private refreshCookieOptions(): CookieOptions {
-    return { httpOnly: true, secure: this.cookie.secure, sameSite: "strict", path: this.cookie.path };
   }
 }

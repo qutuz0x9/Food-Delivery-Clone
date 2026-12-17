@@ -644,8 +644,16 @@ changePasswordCustomer:
     summary: Change customer password
     description: |
       Changes the password of the currently authenticated customer. Requires the customer's current password for
-      verification. On success, all existing refresh tokens for the
-      account are revoked, requiring the customer to log in again.
+      verification. A wrong current password answers `400` with the code `INVALID_CURRENT_PASSWORD` on the
+      `currentPassword` field, not `401`: the access token is valid, so a client that refreshes on every `401` must
+      not refresh here. Nothing changes on a failure.
+
+      On success, every refresh token of the account is revoked, on every device, and the response clears the
+      `refreshToken` cookie, so the customer logs in again with the new password. Access tokens already issued stay
+      valid until they expire (at most 15 minutes); the client discards its own.
+
+      The new password is 8 to 128 characters, is not trimmed, must equal `confirmPassword` and must differ from
+      `currentPassword`. At most 5 attempts per customer per 15 minutes.
 
     operationId: changePasswordCustomer
 
@@ -679,10 +687,28 @@ changePasswordCustomer:
                 currentPassword: StrongPassword123!
                 newPassword: xxxxxxx
                 confirmPassword: NewStrongPassword123!
+            passwordsDoNotMatch:
+              summary: "`confirmPassword` differs from `newPassword` (400)"
+              value:
+                currentPassword: StrongPassword123!
+                newPassword: NewStrongPassword123!
+                confirmPassword: newStrongPassword123!
+            sameAsCurrentPassword:
+              summary: "`newPassword` equal to `currentPassword` (400)"
+              value:
+                currentPassword: StrongPassword123!
+                newPassword: StrongPassword123!
+                confirmPassword: StrongPassword123!
 
     responses:
       "200":
-        description: Password changed successfully
+        description: Password changed successfully; every session of the account has ended
+        headers:
+          Set-Cookie:
+            description: Expires the `refreshToken` cookie so the browser discards it.
+            schema:
+              type: string
+            example: refreshToken=; Path=/api/v1/auth; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure; SameSite=Strict
         content:
           application/json:
             schema:
@@ -700,6 +726,9 @@ changePasswordCustomer:
 
       "403":
         $ref: "../responses/common.yaml#/Forbidden"
+
+      "429":
+        $ref: "../responses/common.yaml#/TooManyRequests"
 
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"

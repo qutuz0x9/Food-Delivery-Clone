@@ -1,5 +1,7 @@
 import { Router, type RequestHandler } from "express";
 import { validate } from "../../../middlewares/validate.js";
+// Not through auth/index.js: it loads auth.module, which imports customers, and the cycle breaks the load order.
+import { changePasswordSchema } from "../../auth/auth.validation.js";
 import type { CustomerProfileController } from "../controllers/customer.controller.js";
 import type { DeliveryAddressController } from "../controllers/delivery-address.controller.js";
 import { updateCustomerProfileSchema } from "../customers.validation.js";
@@ -14,10 +16,17 @@ export const buildCustomerRouter = (
   updateProfileLimiter: RequestHandler,
   addressController: DeliveryAddressController,
   writeAddressLimiter: RequestHandler,
+  changePasswordLimiter: RequestHandler,
 ): Router => {
   const router = Router();
   router.get("/me", controller.getMe);
   router.patch("/me", updateProfileLimiter, validate({ body: updateCustomerProfileSchema }), controller.updateMe);
+  router.post(
+    "/me/change-password",
+    changePasswordLimiter,
+    validate({ body: changePasswordSchema }),
+    controller.changePassword,
+  );
   router.get("/me/addresses", addressController.list);
   router.post(
     "/me/addresses",

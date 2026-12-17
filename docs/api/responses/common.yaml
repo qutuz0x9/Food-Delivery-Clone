@@ -1,5 +1,7 @@
 ValidationError:
-  description: Validation error
+  description: |
+    Validation error, or a wrong current password sent to confirm a sensitive change (`INVALID_CURRENT_PASSWORD`). The
+    `fields` object names the input to fix.
   content:
     application/json:
       schema:
@@ -43,6 +45,15 @@ ValidationError:
               code: VALIDATION_ERROR
               fields:
                 cityId: City not found or not active
+        invalidCurrentPassword:
+          summary: The current password sent to confirm a sensitive change is wrong
+          value:
+            success: false
+            message: Current password is incorrect
+            error:
+              code: INVALID_CURRENT_PASSWORD
+              fields:
+                currentPassword: Current password is incorrect
 
 Conflict:
   description: |
@@ -122,13 +133,6 @@ Unauthorized:
             message: Invalid email or password
             error:
               code: INVALID_CREDENTIALS
-        invalidCurrentPassword:
-          summary: The current password sent to confirm a sensitive change is wrong
-          value:
-            success: false
-            message: Current password is incorrect
-            error:
-              code: INVALID_CURRENT_PASSWORD
         missingToken:
           summary: No access token was sent (protected endpoint)
           value:
