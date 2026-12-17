@@ -51,7 +51,8 @@ the commands you ran, never from the plan.
     - case coverage: # | case | test (file › `it`)
     - the break check: rule broken | the test that caught it
     - **Not tested:** each case, and why that is safe. Include E2E when it was not added.
-11. `## Review findings`: what the self-review fixed, and the security review's findings with its report path.
+11. `## Review findings`: what the self-review fixed, and the security review's findings with its report path: which
+    were fixed, and the `P-NN` ids added to `00- Security Priorities.md` for the rest.
 12. `## Verify it yourself`: the commands and what each one must show, plus one request to try in Swagger UI
     (`http://localhost:3000/api-docs`).
 13. `## Risks and follow-ups`: what is still open, contract gaps the feature ran into, and work for later.

@@ -155,10 +155,16 @@ change, the answer must come with the `go`.
    own), and run the feature's test files in the copy. At least one test must fail **on its assertion**. If none does,
    fix or add a test in the real files. Delete the copy at the end, even when a step fails.
 8. **Security review:** when the code touches auth, tokens, passwords, payments, orders, admin actions or personal data
-   (a customer profile is personal data), launch the `security-reviewer` agent on the feature's files, and fix what it
-   finds. Give it the feature's vault folder (the one `report.md` names): it writes its report there as
+   (a customer profile is personal data), launch the `security-reviewer` agent on the feature's files. Give it the
+   feature's vault folder (the one `report.md` names): it writes its report there as
    `NN- (Security) <Feature> Review.md`, never in the repo. Add the note to the Overview's notes table and give the
-   user its path. If the agent fails, say so.
+   user its path. If the agent fails, say so. Then:
+   - **Fix** every Priority 1 finding and every spec/code drift.
+   - **Don't fix** a Priority 2 or Low finding unless the user asks: the project has no real users yet. Add each one to
+     `/home/qutuz0x9/MyData/Backend-Developer/CodeBase/04- Projects/Food Delivery Clone/03- Development/Features/00- Security Priorities.md` as the next `P-NN` item in its
+     severity section, with what can go wrong, **Where**, **Fix** and **Found by** (a link to the review note), like
+     the items already there. A finding that is already listed gets one more **Found by** link, not a second item.
+   - When this feature fixes an item that is already listed, tick it and move it to **Done** with the PR number.
 9. **Verify:** `npm run lint`, `npm run typecheck`, `npm run build` and `npm test`. Also run `npm run test:db -- <files>`
    when `db-test` is up, and `npm run lint:api` when the spec changed. Keep the real output. A red result is fixed,
    or reported as it is.
