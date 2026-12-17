@@ -2,6 +2,7 @@ import type { PasswordHasher } from "../../common/password-hasher.js";
 import { parseUtcTimestamp } from "../../common/timestamps.js";
 import type { TransactionRunner } from "../../prisma/db.js";
 import type { CustomersService } from "../customers/index.js";
+import type { DriversService } from "../drivers/index.js";
 import { toCustomerResponse } from "./auth.mapper.js";
 import {
   AccountNotActiveError,
@@ -23,13 +24,17 @@ import {
   type AuthContext,
   type IssuedRefreshToken,
   type LoginCustomerResult,
+  type LoginDriverResult,
   type RefreshCustomerResult,
   type RegisterCustomerResult,
+  type RegisterDriverResult,
   type RequestContext,
 } from "./auth.types.js";
 import type {
   LoginCustomerInput,
+  LoginDriverInput,
   RegisterCustomerInput,
+  RegisterDriverInput,
 } from "./auth.validation.js";
 import type { AccessTokenClaims, TokenService } from "./token.service.js";
 
@@ -37,6 +42,7 @@ export class AuthService {
   private readonly db: TransactionRunner;
   private readonly authRepository: AuthRepository;
   private readonly customers: CustomersService;
+  private readonly drivers: DriversService;
   private readonly hasher: PasswordHasher;
   private readonly tokens: TokenService;
 
@@ -44,12 +50,14 @@ export class AuthService {
     db: TransactionRunner,
     authRepository: AuthRepository,
     customers: CustomersService,
+    drivers: DriversService,
     hasher: PasswordHasher,
     tokens: TokenService,
   ) {
     this.db = db;
     this.authRepository = authRepository;
     this.customers = customers;
+    this.drivers = drivers;
     this.hasher = hasher;
     this.tokens = tokens;
   }
@@ -159,6 +167,92 @@ export class AuthService {
     };
 
     return loginCustomerResult;
+  }
+
+  async registerDriver(
+    input: RegisterDriverInput,
+  ): Promise<RegisterDriverResult> {
+    const normalizedEmail = input.email.toLowerCase();
+    const emailUser =
+      await this.authRepository.findUserByNormalizedEmail(normalizedEmail);
+    if (emailUser) throw new EmailAlreadyExistsError();
+    const phoneUser = await this.authRepository.findUserByPhoneNumber(
+      input.phoneNumber,
+    );
+    if (phoneUser) throw new PhoneNumberInUseError();
+    await this.drivers.assertWorkingCityAvailable(input.workingCityId);
+
+    const roleId = await this.authRepository.findRoleIdByName(
+      ROLE_NAMES.driver,
+    );
+    if (!roleId)
+      throw new Error(
+        `Role "${ROLE_NAMES.driver}" is missing from identity.roles: run the seed`,
+      );
+    const passwordHash = await this.hasher.hash(input.password);
+    const driver = await this.db.transaction(async (tx) => {
+      const newUser: NewUser = {
+        email: input.email,
+        normalizedEmail,
+        passwordHash,
+        phoneNumber: input.phoneNumber,
+      };
+      const user = await this.authRepository.createUser(newUser, tx);
+      await this.authRepository.assignRole(user.id, roleId, tx);
+      return this.drivers.createProfile(
+        {
+          userId: user.id,
+          firstName: input.firstName,
+          lastName: input.lastName,
+          dateOfBirth: input.dateOfBirth,
+          nationalId: input.nationalId,
+          licenseNumber: input.licenseNumber,
+          licenseExpiryDate: input.licenseExpiryDate,
+          workingCityId: input.workingCityId,
+          vehicle: input.vehicle,
+        },
+        tx,
+      );
+    });
+    return { driver };
+  }
+
+  async loginDriver(
+    input: LoginDriverInput,
+    context: RequestContext,
+  ): Promise<LoginDriverResult> {
+    const normalizedEmail = input.email.toLowerCase();
+    const user =
+      await this.authRepository.findUserByNormalizedEmail(normalizedEmail);
+    // Verified even without a user, so the response time doesn't reveal which emails exist.
+    const passwordMatches = await this.hasher.verify(
+      input.password,
+      user?.passwordHash ?? null,
+    );
+    if (!user || !passwordMatches) throw new InvalidCredentialsError();
+    // Before the status check, so a suspended non-driver gets the same 401 as a wrong password.
+    const driver = await this.drivers.findProfileByUserId(user.id);
+    if (!driver) throw new InvalidCredentialsError();
+    if (user.accountStatus !== "active")
+      throw new AccountNotActiveError(user.accountStatus);
+
+    const issuedRefreshToken = this.tokens.createRefreshToken();
+    const newRefreshToken: NewRefreshToken = {
+      userId: user.id,
+      tokenHash: issuedRefreshToken.tokenHash,
+      expiresAt: issuedRefreshToken.expiresAt,
+      ipAddress: context.ipAddress,
+    };
+    await this.authRepository.createRefreshToken(newRefreshToken);
+    const accessTokenClaims: AccessTokenClaims = {
+      userId: user.id,
+      role: ROLE_NAMES.driver,
+    };
+    return {
+      driver,
+      accessToken: this.tokens.signAccessToken(accessTokenClaims),
+      refreshToken: issuedRefreshToken,
+    };
   }
 
   async refreshCustomer(
