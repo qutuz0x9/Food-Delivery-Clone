@@ -20,6 +20,7 @@ import {
   InvalidCredentialsError,
   InvalidRefreshTokenError,
   NotACustomerError,
+  NotADriverError,
   PhoneNumberInUseError,
 } from "../auth.errors.js";
 import type {
@@ -1086,6 +1087,219 @@ describe("AuthService", () => {
         fakes.service.refreshCustomer("raw-old-token", context),
       ).rejects.toThrow("connection lost");
       expect(fakes.tokens.signAccessToken).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("refreshDriver", () => {
+    const asUser = (overrides: Partial<UserRow>): UserRow =>
+      ({ ...createdUser, ...overrides }) as UserRow;
+
+    const expectNoRotation = (fakes: ReturnType<typeof setup>): void => {
+      expect(
+        fakes.authRepository.revokeRefreshTokenIfActive,
+      ).not.toHaveBeenCalled();
+      expect(fakes.authRepository.createRefreshToken).not.toHaveBeenCalled();
+      expect(fakes.tokens.signAccessToken).not.toHaveBeenCalled();
+    };
+
+    const withStoredToken = (
+      overrides: Partial<RefreshTokenRow> = {},
+    ): ReturnType<typeof setup> => {
+      const fakes = setup();
+      fakes.authRepository.findRefreshTokenByHash.mockResolvedValue(
+        storedToken(overrides),
+      );
+      return fakes;
+    };
+
+    it("revokes the old row and inserts the new one in one transaction, and signs a Driver access token", async () => {
+      const { service, tx, db, authRepository, tokens } = withStoredToken();
+
+      const result = await service.refreshDriver("raw-old-token", context);
+
+      expect(result).toStrictEqual({
+        accessToken: "access-token",
+        refreshToken,
+      });
+      expect(db.transaction).toHaveBeenCalledTimes(1);
+      expect(
+        authRepository.revokeRefreshTokenIfActive,
+      ).toHaveBeenCalledExactlyOnceWith(
+        "token-old",
+        { reason: REVOKED_REASONS.rotated, replacedByToken: "token-new" },
+        tx,
+      );
+      expect(authRepository.createRefreshToken).toHaveBeenCalledExactlyOnceWith(
+        {
+          id: "token-new",
+          userId: "user-1",
+          tokenHash: "refresh-token-hash",
+          expiresAt: refreshToken.expiresAt,
+          ipAddress: "203.0.113.7",
+        },
+        tx,
+      );
+      expect(tokens.signAccessToken).toHaveBeenCalledExactlyOnceWith({
+        userId: "user-1",
+        role: ROLE_NAMES.driver,
+      });
+    });
+
+    it("looks the row up by the hash of the token, never by the raw token", async () => {
+      const { service, authRepository, tokens } = withStoredToken();
+
+      await service.refreshDriver("raw-old-token", context);
+
+      expect(tokens.hashRefreshToken).toHaveBeenCalledExactlyOnceWith(
+        "raw-old-token",
+      );
+      expect(authRepository.findRefreshTokenByHash.mock.calls[0]?.[0]).toBe(
+        "old-token-hash",
+      );
+    });
+
+    it.each([undefined, ""])(
+      "throws InvalidRefreshTokenError (missing) when the token is %j",
+      async (token) => {
+        const fakes = setup();
+
+        await expect(
+          fakes.service.refreshDriver(token, context),
+        ).rejects.toMatchObject({
+          statusCode: 401,
+          code: "INVALID_REFRESH_TOKEN",
+          message: "Refresh token is required",
+        });
+        expect(
+          fakes.authRepository.findRefreshTokenByHash,
+        ).not.toHaveBeenCalled();
+      },
+    );
+
+    it("throws InvalidRefreshTokenError when no row has the token's hash", async () => {
+      const fakes = setup();
+
+      await expect(
+        fakes.service.refreshDriver("raw-old-token", context),
+      ).rejects.toBeInstanceOf(InvalidRefreshTokenError);
+      expect(fakes.authRepository.revokeTokenChain).not.toHaveBeenCalled();
+      expectNoRotation(fakes);
+    });
+
+    it("revokes the chain when the token was already revoked, even if it has also expired", async () => {
+      const fakes = withStoredToken({
+        revokedAt: asTimestamp(new Date(Date.now() - 60_000)),
+        expiresAt: asTimestamp(new Date(Date.now() - DAY_MS)),
+        replacedByToken: "token-newer",
+        revokedReason: "rotated",
+      });
+
+      await expect(
+        fakes.service.refreshDriver("raw-old-token", context),
+      ).rejects.toBeInstanceOf(InvalidRefreshTokenError);
+      expect(
+        fakes.authRepository.revokeTokenChain.mock.calls[0]?.slice(0, 2),
+      ).toEqual(["token-old", REVOKED_REASONS.reuseDetected]);
+      expect(fakes.authRepository.findUserById).not.toHaveBeenCalled();
+      expectNoRotation(fakes);
+    });
+
+    it("throws InvalidRefreshTokenError when the token has expired, without revoking anything", async () => {
+      const fakes = withStoredToken({
+        expiresAt: asTimestamp(new Date(Date.now() - 1000)),
+      });
+
+      await expect(
+        fakes.service.refreshDriver("raw-old-token", context),
+      ).rejects.toBeInstanceOf(InvalidRefreshTokenError);
+      expect(fakes.authRepository.revokeTokenChain).not.toHaveBeenCalled();
+      expectNoRotation(fakes);
+    });
+
+    it("throws InvalidRefreshTokenError when the token's user is missing or soft-deleted", async () => {
+      const fakes = withStoredToken();
+      fakes.authRepository.findUserById.mockResolvedValue(null);
+
+      await expect(
+        fakes.service.refreshDriver("raw-old-token", context),
+      ).rejects.toBeInstanceOf(InvalidRefreshTokenError);
+      expectNoRotation(fakes);
+    });
+
+    it("throws a 403 AccountNotActiveError and rotates nothing when the account is suspended", async () => {
+      const fakes = withStoredToken();
+      fakes.authRepository.findUserById.mockResolvedValue(
+        asUser({ accountStatus: "suspended" }),
+      );
+
+      await expect(
+        fakes.service.refreshDriver("raw-old-token", context),
+      ).rejects.toMatchObject({ statusCode: 403, code: "ACCOUNT_SUSPENDED" });
+      expectNoRotation(fakes);
+    });
+
+    it("throws a 403 NotADriverError and rotates nothing when the token belongs to a user with no driver profile", async () => {
+      const fakes = withStoredToken();
+      fakes.drivers.findProfileByUserId.mockResolvedValue(null);
+
+      await expect(
+        fakes.service.refreshDriver("raw-old-token", context),
+      ).rejects.toBeInstanceOf(NotADriverError);
+      expect(fakes.drivers.findProfileByUserId).toHaveBeenCalledExactlyOnceWith(
+        "user-1",
+      );
+      expect(fakes.authRepository.revokeTokenChain).not.toHaveBeenCalled();
+      expectNoRotation(fakes);
+    });
+
+    it("revokes the chain and inserts nothing when another request rotated the token first", async () => {
+      const fakes = withStoredToken();
+      fakes.authRepository.revokeRefreshTokenIfActive.mockResolvedValue(false);
+
+      await expect(
+        fakes.service.refreshDriver("raw-old-token", context),
+      ).rejects.toBeInstanceOf(InvalidRefreshTokenError);
+      expect(fakes.authRepository.createRefreshToken).not.toHaveBeenCalled();
+      expect(fakes.authRepository.revokeTokenChain).toHaveBeenCalledTimes(1);
+      expect(
+        fakes.authRepository.revokeTokenChain.mock.calls[0]?.slice(0, 2),
+      ).toEqual(["token-old", REVOKED_REASONS.reuseDetected]);
+      expect(fakes.tokens.signAccessToken).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("logoutDriver", () => {
+    it.each([undefined, ""])(
+      "resolves and reads nothing when the token is %j",
+      async (token) => {
+        const { service, authRepository } = setup();
+
+        await expect(service.logoutDriver(token)).resolves.toBeUndefined();
+        expect(authRepository.findRefreshTokenByHash).not.toHaveBeenCalled();
+      },
+    );
+
+    it("resolves and revokes nothing when no row has the token's hash", async () => {
+      const { service, authRepository } = setup();
+
+      await expect(
+        service.logoutDriver("raw-old-token"),
+      ).resolves.toBeUndefined();
+      expect(authRepository.revokeTokenChain).not.toHaveBeenCalled();
+    });
+
+    it("looks the row up by the token's hash and revokes its chain with reason logout", async () => {
+      const { service, authRepository } = setup();
+      authRepository.findRefreshTokenByHash.mockResolvedValue(storedToken());
+
+      await service.logoutDriver("raw-old-token");
+
+      expect(
+        authRepository.findRefreshTokenByHash.mock.calls[0]?.[0],
+      ).toBe("old-token-hash");
+      expect(authRepository.revokeTokenChain.mock.calls[0]?.slice(0, 2)).toEqual(
+        ["token-old", REVOKED_REASONS.logout],
+      );
     });
   });
 

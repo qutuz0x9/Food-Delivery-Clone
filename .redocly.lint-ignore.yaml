@@ -156,6 +156,8 @@ docs/api/paths/customer.yaml:
     - >-
       #/customerProfile/patch/requestBody/content/application~1json/examples/invalidPhoneNumber/value/phoneNumber
 docs/api/paths/driver.yaml:
+  operation-4xx-response:
+    - '#/logoutDriver/post/responses'
   no-invalid-media-type-examples:
     - >-
       #/registerDriver/post/requestBody/content/application~1json/examples/emptyBody/value

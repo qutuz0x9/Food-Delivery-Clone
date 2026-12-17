@@ -15,10 +15,12 @@ import {
   AccountNotActiveError,
   EmailAlreadyExistsError,
   InvalidCredentialsError,
+  InvalidRefreshTokenError,
+  NotADriverError,
   PhoneNumberInUseError,
 } from "../auth.errors.js";
 import type { AuthService } from "../auth.service.js";
-import type { LoginDriverResult, RegisterDriverResult } from "../auth.types.js";
+import type { LoginDriverResult, RefreshDriverResult, RegisterDriverResult } from "../auth.types.js";
 import { DriverAuthController } from "../controllers/driver.controller.js";
 import { buildDriverAuthRouter } from "../routes/driver.routes.js";
 
@@ -75,7 +77,19 @@ const loggedIn = (): LoginDriverResult => ({
 const setup = ({ loginLimit = 100, registerLimit = 100 }: { loginLimit?: number; registerLimit?: number } = {}) => {
   const registerDriver = vi.fn(async (_input: unknown): Promise<RegisterDriverResult> => ({ driver }));
   const loginDriver = vi.fn(async (_input: unknown, _context: unknown): Promise<LoginDriverResult> => loggedIn());
-  const controller = new DriverAuthController({ registerDriver, loginDriver } as unknown as AuthService, {
+  const refreshDriver = vi.fn(
+    async (_token: string | undefined, _context: unknown): Promise<RefreshDriverResult> => ({
+      accessToken: "new-access-token",
+      refreshToken: { ...loggedIn().refreshToken, token: "new-raw-refresh-token" },
+    }),
+  );
+  const logoutDriver = vi.fn(async (_token: string | undefined): Promise<void> => undefined);
+  const controller = new DriverAuthController({
+    registerDriver,
+    loginDriver,
+    refreshDriver,
+    logoutDriver,
+  } as unknown as AuthService, {
     secure: false,
     path: "/api/v1/auth",
   });
@@ -91,7 +105,7 @@ const setup = ({ loginLimit = 100, registerLimit = 100 }: { loginLimit?: number;
     ),
   );
   app.use(errorHandler);
-  return { app, registerDriver, loginDriver };
+  return { app, registerDriver, loginDriver, refreshDriver, logoutDriver };
 };
 
 describe("POST /api/v1/auth/register/driver", () => {
@@ -256,5 +270,92 @@ describe("rate limits", () => {
 
     expect(res.status).toBe(201);
     expect(registerDriver).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("POST /api/v1/auth/refresh/driver", () => {
+  it("returns 200 with only the access token in the body, and the new refresh token in the same safe cookie", async () => {
+    const { app, refreshDriver } = setup();
+
+    const res = await request(app).post("/api/v1/auth/refresh/driver").set("Cookie", "refreshToken=raw-old-token");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toStrictEqual({
+      success: true,
+      message: "Access token refreshed successfully",
+      data: { accessToken: "new-access-token" },
+    });
+    expect(refreshDriver).toHaveBeenCalledExactlyOnceWith("raw-old-token", { ipAddress: expect.any(String) });
+    const cookie = res.headers["set-cookie"]?.[0] ?? "";
+    expect(cookie).toMatch(/^refreshToken=new-raw-refresh-token;/);
+    expect(cookie).toContain("HttpOnly");
+    expect(cookie).toContain("SameSite=Strict");
+    expect(cookie).toContain("Path=/api/v1/auth");
+  });
+
+  it("passes undefined when there is no cookie, and answers its 401 without a cookie", async () => {
+    const { app, refreshDriver } = setup();
+    refreshDriver.mockRejectedValueOnce(new InvalidRefreshTokenError("missing"));
+
+    const res = await request(app).post("/api/v1/auth/refresh/driver");
+
+    expect(res.status).toBe(401);
+    expect(res.body.error.code).toBe("INVALID_REFRESH_TOKEN");
+    expect(refreshDriver.mock.calls[0]?.[0]).toBeUndefined();
+    expect(res.headers["set-cookie"]).toBeUndefined();
+  });
+
+  it("reads the token only from the cookie, never from the body", async () => {
+    const { app, refreshDriver } = setup();
+
+    await request(app).post("/api/v1/auth/refresh/driver").send({ refreshToken: "raw-body-token" });
+
+    expect(refreshDriver.mock.calls[0]?.[0]).toBeUndefined();
+  });
+
+  it("answers 403 FORBIDDEN without a cookie when the token belongs to another role", async () => {
+    const { app, refreshDriver } = setup();
+    refreshDriver.mockRejectedValueOnce(new NotADriverError());
+
+    const res = await request(app).post("/api/v1/auth/refresh/driver").set("Cookie", "refreshToken=customer-token");
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe("FORBIDDEN");
+    expect(res.headers["set-cookie"]).toBeUndefined();
+  });
+});
+
+describe("POST /api/v1/auth/logout/driver", () => {
+  it("returns 200 with data null, passes the cookie to the service and clears the cookie", async () => {
+    const { app, logoutDriver } = setup();
+
+    const res = await request(app).post("/api/v1/auth/logout/driver").set("Cookie", "refreshToken=raw-old-token");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toStrictEqual({ success: true, message: "Logged out successfully", data: null });
+    expect(logoutDriver).toHaveBeenCalledExactlyOnceWith("raw-old-token");
+    expect(res.headers["set-cookie"]).toStrictEqual([
+      "refreshToken=; Path=/api/v1/auth; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Strict",
+    ]);
+  });
+
+  it("needs no Authorization header, and answers 200 and clears the cookie without a cookie", async () => {
+    const { app, logoutDriver } = setup();
+
+    const res = await request(app).post("/api/v1/auth/logout/driver");
+
+    expect(res.status).toBe(200);
+    expect(logoutDriver).toHaveBeenCalledExactlyOnceWith(undefined);
+    expect(res.headers["set-cookie"]?.[0]).toMatch(/^refreshToken=;/);
+  });
+
+  it("answers 500 and keeps the cookie when the service fails, so a retry can finish the logout", async () => {
+    const { app, logoutDriver } = setup();
+    logoutDriver.mockRejectedValueOnce(new Error("database down"));
+
+    const res = await request(app).post("/api/v1/auth/logout/driver").set("Cookie", "refreshToken=raw-old-token");
+
+    expect(res.status).toBe(500);
+    expect(res.headers["set-cookie"]).toBeUndefined();
   });
 });

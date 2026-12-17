@@ -700,6 +700,7 @@ GetDriverProfileResponse:
 UpdateDriverProfileRequest:
   type: object
   minProperties: 1
+  description: At least one field besides `currentPassword`; a body with only `currentPassword` answers `400`.
   properties:
     firstName:
       type: string
@@ -715,9 +716,17 @@ UpdateDriverProfileRequest:
       description: Last name.
       example: Hassan
 
+    email:
+      type: string
+      format: email
+      maxLength: 254
+      description: Login email. Must stay unique across all accounts. Needs `currentPassword`.
+      example: omar.new@example.com
+
     phoneNumber:
       type: string
-      description: Phone number. Must stay unique across all accounts.
+      pattern: '^\+[1-9]\d{7,14}$'
+      description: Phone number in E.164 format. Must stay unique across all accounts. Needs `currentPassword`.
       example: "+201001234567"
 
     dateOfBirth:
@@ -728,6 +737,7 @@ UpdateDriverProfileRequest:
 
     licenseNumber:
       type: string
+      minLength: 1
       maxLength: 50
       description: Driving licence number. Must stay unique across drivers.
       example: LIC-559213
@@ -743,6 +753,13 @@ UpdateDriverProfileRequest:
       format: uuid
       description: New working city, from `GET /cities`.
       example: 7a4c1e92-0d5b-4b3f-9e68-1f2a3b4c5d6e
+
+    currentPassword:
+      type: string
+      format: password
+      maxLength: 128
+      description: Required when `email` or `phoneNumber` is sent.
+      example: StrongPassword123!
 
 UpdateDriverProfileResponse:
   type: object

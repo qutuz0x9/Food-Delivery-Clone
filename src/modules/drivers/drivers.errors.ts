@@ -1,4 +1,16 @@
-import { ConflictError, ValidationError } from "../../common/errors/http-errors.js";
+import { ConflictError, NotFoundError, ValidationError } from "../../common/errors/http-errors.js";
+
+export class DriverNotFoundError extends NotFoundError {
+  constructor() {
+    super("Driver profile not found", "DRIVER_NOT_FOUND");
+  }
+}
+
+export class DriverBusyError extends ConflictError {
+  constructor() {
+    super("The working city can't change while a delivery is in progress", "DRIVER_BUSY");
+  }
+}
 
 export class NationalIdInUseError extends ConflictError {
   constructor() {

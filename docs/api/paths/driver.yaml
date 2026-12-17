@@ -248,7 +248,7 @@ loginDriver:
               and the browser sends it back on its own. It is never returned in the response body.
             schema:
               type: string
-            example: refreshToken=9f8e7d6c-5b4a-3c2d-1e0f-a1b2c3d4e5f6; HttpOnly; Secure; SameSite=Strict
+            example: refreshToken=9f8e7d6c-5b4a-3c2d-1e0f-a1b2c3d4e5f6; Max-Age=604800; Path=/api/v1/auth; HttpOnly; Secure; SameSite=Strict
         content:
           application/json:
             schema:
@@ -312,36 +312,45 @@ logoutDriver:
       - Auth
 
     summary: Log out a driver
-
     description: |
-      Logs out the currently authenticated driver by revoking the refresh token, ending the session securely.
+      Ends the driver's session: revokes the refresh token from the
+      `refreshToken` HttpOnly cookie and every token rotated from it,
+      then clears the cookie.
 
-      The refresh token is read from the `refreshToken` HttpOnly cookie set during login - it is not accepted in the request body or as a query parameter. The response clears the cookie.
+      No access token is needed: holding the refresh token is enough to
+      end it, so a driver whose access token has expired can still
+      log out. The access token itself stays valid until it expires;
+      the client discards it.
+
+      Logout is idempotent: with no cookie, an unknown token or a token
+      that is already revoked or expired, it still answers 200 and
+      clears the cookie, because the client is logged out either way.
+      Only a server error answers otherwise, and then the cookie is kept
+      so the client can retry.
 
     operationId: logoutDriver
 
-    security:
-      - bearerAuth: []
+    security: []
 
     parameters:
       - name: refreshToken
         in: cookie
-        required: true
+        required: false
         description: |
           Refresh token set by the driver login response. The browser sends it automatically. It is not
-          accepted in the request body or as a query parameter.
+          accepted in the request body or as a query parameter. Without it, logout still answers 200.
         schema:
           type: string
 
     responses:
       "200":
-        description: Driver logged out successfully
+        description: Driver logged out successfully (also when there was no session to end)
         headers:
           Set-Cookie:
             description: Expires the `refreshToken` cookie so the browser discards it.
             schema:
               type: string
-            example: refreshToken=; Max-Age=0; HttpOnly; Secure; SameSite=Strict
+            example: refreshToken=; Path=/api/v1/auth; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure; SameSite=Strict
         content:
           application/json:
             schema:
@@ -350,12 +359,6 @@ logoutDriver:
               success: true
               message: Logged out successfully
               data: null
-
-      "401":
-        $ref: "../responses/common.yaml#/Unauthorized"
-
-      "403":
-        $ref: "../responses/common.yaml#/Forbidden"
 
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"
@@ -373,6 +376,8 @@ refreshDriver:
       The refresh token is rotated on every call: the presented token is revoked, a new one is issued in a fresh `HttpOnly` cookie, and the new access token is returned in the body. If a token that was already rotated or revoked is presented again, the whole token chain for that session is revoked and the caller must log in again.
 
       The cookie is the credential, so no `Authorization` header is needed. The call is rejected with `401` if the cookie is missing, unknown, expired or revoked, and with `403` if the token does not belong to a driver or the account is no longer `active`.
+
+      `refresh_tokens` has no role, so the token's user must have a driver profile; a customer's token gets `403` and nothing is rotated.
 
     operationId: refreshDriver
 
@@ -394,11 +399,11 @@ refreshDriver:
         headers:
           Set-Cookie:
             description: |
-              Sets the `refreshToken` cookie. It is `HttpOnly`, `Secure` and `SameSite=Strict`, so scripts cannot read it
+              Sets the `refreshToken` cookie. It is `HttpOnly`, `Secure` (in production) and `SameSite=Strict`, so scripts cannot read it
               and the browser sends it back on its own. It is never returned in the response body.
             schema:
               type: string
-            example: refreshToken=9f8e7d6c-5b4a-3c2d-1e0f-a1b2c3d4e5f6; HttpOnly; Secure; SameSite=Strict
+            example: refreshToken=9f8e7d6c-5b4a-3c2d-1e0f-a1b2c3d4e5f6; Max-Age=604800; Path=/api/v1/auth; HttpOnly; Secure; SameSite=Strict
         content:
           application/json:
             schema:
@@ -602,6 +607,9 @@ driverProfile:
       "403":
         $ref: "../responses/common.yaml#/Forbidden"
 
+      "404":
+        $ref: "../responses/common.yaml#/NotFound"
+
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"
 
@@ -614,7 +622,13 @@ driverProfile:
     description: |
       Updates the profile of the currently authenticated driver. Only the supplied fields are updated; omitted fields remain unchanged.
 
-      The phone number belongs to the driver's user account and the licence number to the driver, and both must stay unique (`409` otherwise). The login email and the national id cannot be changed here. A new working city must be an active city; it cannot be changed while a delivery is in progress (`409`).
+      The email and phone number belong to the driver's user account and the licence number to the driver; all three must stay unique (`409 VALUE_ALREADY_IN_USE` or `409 EMAIL_ALREADY_EXISTS`). Sending the email or phone number needs `currentPassword` (`400 INVALID_CURRENT_PASSWORD` when it is wrong). A changed email or phone clears its verified timestamp, deletes its pending codes and ends every session (all refresh tokens are revoked).
+
+      The national id, `status`, `availabilityStatus`, `rating` and `totalDeliveries` cannot be changed here: unknown fields are dropped, so a body with only them is an empty body (`400`). A `pending` driver may edit the profile.
+
+      A new working city must be an active city (`400` on `workingCityId`). It cannot change while the driver is `busy` with a delivery (`409 DRIVER_BUSY`). Sending the current city changes nothing and is not checked.
+
+      Each driver may send 10 updates every 15 minutes, then `429`.
 
     operationId: updateDriverProfile
 
@@ -634,9 +648,18 @@ driverProfile:
                 firstName: Omar
                 licenseExpiryDate: "2028-08-30"
                 workingCityId: 7a4c1e92-0d5b-4b3f-9e68-1f2a3b4c5d6e
+            changePhone:
+              summary: Change the phone number (needs the current password)
+              value:
+                phoneNumber: "+201009876543"
+                currentPassword: StrongPassword123!
             emptyBody:
               summary: Empty body (400)
               value: {}
+            missingCurrentPassword:
+              summary: "`phoneNumber` without `currentPassword` (400)"
+              value:
+                phoneNumber: "+201009876543"
             firstNameTooLong:
               summary: "`firstName` longer than 100 characters (400)"
               value:
@@ -709,8 +732,14 @@ driverProfile:
       "403":
         $ref: "../responses/common.yaml#/Forbidden"
 
+      "404":
+        $ref: "../responses/common.yaml#/NotFound"
+
       "409":
         $ref: "../responses/common.yaml#/Conflict"
+
+      "429":
+        $ref: "../responses/common.yaml#/TooManyRequests"
 
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"
@@ -724,7 +753,13 @@ changePasswordDriver:
 
     description: |
       Changes the password of the currently authenticated driver. The current password must be
-      supplied and the new one confirmed. Existing refresh tokens are revoked.
+      supplied and the new one confirmed; the new password must differ from the current one.
+
+      A wrong current password answers `400 INVALID_CURRENT_PASSWORD` (the access token is valid, so not `401`).
+      Every refresh token of the driver is revoked and the response clears the `refreshToken` cookie, so every
+      device logs in again. The access token stays valid until it expires.
+
+      Each driver may try 5 times every 15 minutes, then `429`.
 
     operationId: changePasswordDriver
 
@@ -779,6 +814,9 @@ changePasswordDriver:
 
       "403":
         $ref: "../responses/common.yaml#/Forbidden"
+
+      "429":
+        $ref: "../responses/common.yaml#/TooManyRequests"
 
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"

@@ -1,17 +1,58 @@
-import type { DbClient } from "../../prisma/db.js";
+import type { DbClient, TransactionRunner } from "../../prisma/db.js";
+import type { AccountsService, UserContactChanges } from "../auth/index.js";
 import type { CitiesService } from "../cities/index.js";
-import { WorkingCityNotAvailableError } from "./drivers.errors.js";
+import { DriverBusyError, DriverNotFoundError, WorkingCityNotAvailableError } from "./drivers.errors.js";
 import { toDriverProfileResponse } from "./drivers.mapper.js";
 import type { DriversRepository } from "./drivers.repository.js";
-import type { DriverProfileResponse, NewDriverProfile } from "./drivers.types.js";
+import {
+  DRIVER_AVAILABILITY_STATUSES,
+  type DriverProfileChanges,
+  type DriverProfileResponse,
+  type DriverUser,
+  type NewDriverProfile,
+} from "./drivers.types.js";
+import type { UpdateDriverProfileInput } from "./drivers.validation.js";
+
+const emailChanges = (email: string | undefined, currentEmail: string): UserContactChanges =>
+  email === undefined || email.toLowerCase() === currentEmail.toLowerCase()
+    ? {}
+    : { email, normalizedEmail: email.toLowerCase(), emailVerifiedAt: null };
+
+const phoneChanges = (phoneNumber: string | undefined, currentPhoneNumber: string): UserContactChanges =>
+  phoneNumber === undefined || phoneNumber === currentPhoneNumber ? {} : { phoneNumber, phoneVerifiedAt: null };
+
+const toContactChanges = (input: UpdateDriverProfileInput, current: DriverUser): UserContactChanges => ({
+  ...emailChanges(input.email, current.email),
+  ...phoneChanges(input.phoneNumber, current.phoneNumber),
+});
+
+const toProfileChanges = (input: UpdateDriverProfileInput, cityChanged: boolean): DriverProfileChanges => ({
+  ...(input.firstName === undefined ? {} : { firstName: input.firstName }),
+  ...(input.lastName === undefined ? {} : { lastName: input.lastName }),
+  ...(input.dateOfBirth === undefined ? {} : { dateOfBirth: input.dateOfBirth }),
+  ...(input.licenseNumber === undefined ? {} : { licenseNumber: input.licenseNumber }),
+  ...(input.licenseExpiryDate === undefined ? {} : { licenseExpiryDate: input.licenseExpiryDate }),
+  ...(cityChanged && input.workingCityId !== undefined ? { workingCityId: input.workingCityId } : {}),
+});
+
+const hasChanges = (changes: object): boolean => Object.keys(changes).length > 0;
 
 export class DriversService {
+  private readonly db: TransactionRunner;
   private readonly driversRepository: DriversRepository;
   private readonly citiesService: CitiesService;
+  private readonly accountsService: AccountsService;
 
-  constructor(driversRepository: DriversRepository, citiesService: CitiesService) {
+  constructor(
+    db: TransactionRunner,
+    driversRepository: DriversRepository,
+    citiesService: CitiesService,
+    accountsService: AccountsService,
+  ) {
+    this.db = db;
     this.driversRepository = driversRepository;
     this.citiesService = citiesService;
+    this.accountsService = accountsService;
   }
 
   async assertWorkingCityAvailable(cityId: string): Promise<void> {
@@ -32,5 +73,37 @@ export class DriversService {
     if (!driver?.user || !driver.workingCity) return null;
     const vehicle = await this.driversRepository.findActiveVehicle(driver.id, client);
     return toDriverProfileResponse(driver, driver.user, driver.workingCity, vehicle);
+  }
+
+  async getProfile(userId: string): Promise<DriverProfileResponse> {
+    const profile = await this.findProfileByUserId(userId);
+    if (!profile) throw new DriverNotFoundError();
+    return profile;
+  }
+
+  async updateProfile(userId: string, input: UpdateDriverProfileInput): Promise<DriverProfileResponse> {
+    const current = await this.driversRepository.findByUserId(userId);
+    if (!current?.user) throw new DriverNotFoundError();
+
+    if (input.email !== undefined || input.phoneNumber !== undefined) {
+      await this.accountsService.verifyPassword(userId, input.currentPassword ?? "");
+    }
+
+    const cityChanged = input.workingCityId !== undefined && input.workingCityId !== current.workingCityId;
+    if (cityChanged) {
+      if (current.availabilityStatus === DRIVER_AVAILABILITY_STATUSES.busy) throw new DriverBusyError();
+      await this.assertWorkingCityAvailable(input.workingCityId ?? "");
+    }
+
+    const contactChanges = toContactChanges(input, current.user);
+    const profileChanges = toProfileChanges(input, cityChanged);
+
+    return this.db.transaction(async (tx) => {
+      if (hasChanges(contactChanges)) await this.accountsService.updateContact(userId, contactChanges, tx);
+      if (hasChanges(profileChanges)) await this.driversRepository.updateProfile(userId, profileChanges, tx);
+      const updated = await this.findProfileByUserId(userId, tx);
+      if (!updated) throw new DriverNotFoundError();
+      return updated;
+    });
   }
 }

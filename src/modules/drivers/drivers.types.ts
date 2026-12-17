@@ -57,6 +57,15 @@ export interface NewDriverProfile {
   readonly vehicle: NewVehicle;
 }
 
+export interface DriverProfileChanges {
+  readonly firstName?: string;
+  readonly lastName?: string;
+  readonly dateOfBirth?: string;
+  readonly licenseNumber?: string;
+  readonly licenseExpiryDate?: string;
+  readonly workingCityId?: string;
+}
+
 export interface DriverVehicleResponse {
   readonly id: string;
   readonly vehicleType: VehicleType;
