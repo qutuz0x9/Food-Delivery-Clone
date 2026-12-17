@@ -156,8 +156,9 @@ change, the answer must come with the `go`.
    fix or add a test in the real files. Delete the copy at the end, even when a step fails.
 8. **Security review:** when the code touches auth, tokens, passwords, payments, orders, admin actions or personal data
    (a customer profile is personal data), launch the `security-reviewer` agent on the feature's files, and fix what it
-   finds. It writes a report in `docs/code-review/`. Give the user its path, and let them decide if it is committed.
-   If the agent fails, say so.
+   finds. Give it the feature's vault folder (the one `report.md` names): it writes its report there as
+   `NN- (Security) <Feature> Review.md`, never in the repo. Add the note to the Overview's notes table and give the
+   user its path. If the agent fails, say so.
 9. **Verify:** `npm run lint`, `npm run typecheck`, `npm run build` and `npm test`. Also run `npm run test:db -- <files>`
    when `db-test` is up, and `npm run lint:api` when the spec changed. Keep the real output. A red result is fixed,
    or reported as it is.
