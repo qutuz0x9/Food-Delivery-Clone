@@ -12,5 +12,7 @@ export const buildDriverAuthRouter = (
   const router = Router();
   router.post("/register/driver", registerLimiter, validate({ body: registerDriverSchema }), controller.register);
   router.post("/login/driver", loginLimiter, validate({ body: loginDriverSchema }), controller.login);
+  router.post("/refresh/driver", controller.refresh);
+  router.post("/logout/driver", controller.logout);
   return router;
 };

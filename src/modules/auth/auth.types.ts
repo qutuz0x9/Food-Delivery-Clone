@@ -69,6 +69,8 @@ export interface RefreshCustomerResult {
   readonly refreshToken: IssuedRefreshToken;
 }
 
+export type RefreshDriverResult = RefreshCustomerResult;
+
 export const REVOKED_REASONS = {
   rotated: "rotated",
   reuseDetected: "reuse_detected",

@@ -155,6 +155,61 @@ describe("DriversRepository (database)", () => {
     });
   });
 
+  describe("updateProfile", () => {
+    it("writes only the given columns and moves updatedAt forward", async () => {
+      await withRollback(async (tx) => {
+        const user = await createUser(tx);
+        const city = await createCity(tx);
+        const other = await createCity(tx);
+        const before = await repository.createDriver(newDriver(user.id, city.id), tx);
+        await tx.orm.public.Driver.where({ id: before.id }).update({
+          updatedAt: "2020-01-01 00:00:00" as TimestampString<6>,
+        });
+
+        await repository.updateProfile(user.id, { firstName: "Ali", workingCityId: other.id }, tx);
+
+        const after = await tx.orm.public.Driver.where({ id: before.id }).first();
+        expect(after).toMatchObject({
+          firstName: "Ali",
+          lastName: before.lastName,
+          licenseNumber: before.licenseNumber,
+          workingCityId: other.id,
+        });
+        expect(after?.updatedAt.startsWith("2020")).toBe(false);
+      });
+    });
+
+    it("changes only the caller's driver row", async () => {
+      await withRollback(async (tx) => {
+        const city = await createCity(tx);
+        const caller = await createUser(tx);
+        const otherUser = await createUser(tx);
+        await repository.createDriver(newDriver(caller.id, city.id), tx);
+        const untouched = await repository.createDriver(newDriver(otherUser.id, city.id), tx);
+
+        await repository.updateProfile(caller.id, { lastName: "Changed" }, tx);
+
+        const other = await tx.orm.public.Driver.where({ id: untouched.id }).first();
+        expect(other?.lastName).toBe("Hassan");
+      });
+    });
+
+    it("throws LicenseNumberInUseError when the new licence number is taken", async () => {
+      await withRollback(async (tx) => {
+        const city = await createCity(tx);
+        const taken = await repository.createDriver(newDriver((await createUser(tx)).id, city.id), tx);
+        const caller = await createUser(tx);
+        await repository.createDriver(newDriver(caller.id, city.id), tx);
+
+        const error = await rejectionOf(
+          repository.updateProfile(caller.id, { licenseNumber: taken.licenseNumber }, tx),
+        );
+
+        expect(error).toBeInstanceOf(LicenseNumberInUseError);
+      });
+    });
+  });
+
   describe("findByUserId", () => {
     it("returns the driver with the user's email and phone and the working city", async () => {
       await withRollback(async (tx) => {

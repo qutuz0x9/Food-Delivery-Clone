@@ -108,6 +108,13 @@ Conflict:
             message: You can save at most 5 delivery addresses
             error:
               code: DELIVERY_ADDRESS_LIMIT_REACHED
+        driverBusy:
+          summary: The driver's working city can't change during a delivery
+          value:
+            success: false
+            message: The working city can't change while a delivery is in progress
+            error:
+              code: DRIVER_BUSY
         offerNoLongerAvailable:
           summary: The delivery request was accepted by another driver, withdrawn or expired
           value:
@@ -272,6 +279,13 @@ NotFound:
             message: Customer profile not found
             error:
               code: CUSTOMER_NOT_FOUND
+        driverProfileNotFound:
+          summary: No driver profile for the authenticated user
+          value:
+            success: false
+            message: Driver profile not found
+            error:
+              code: DRIVER_NOT_FOUND
         resourceNotFound:
           summary: Generic resource not found
           value:

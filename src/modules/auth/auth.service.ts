@@ -11,6 +11,7 @@ import {
   InvalidCredentialsError,
   InvalidRefreshTokenError,
   NotACustomerError,
+  NotADriverError,
   PhoneNumberInUseError,
 } from "./auth.errors.js";
 import type {
@@ -26,6 +27,7 @@ import {
   type LoginCustomerResult,
   type LoginDriverResult,
   type RefreshCustomerResult,
+  type RefreshDriverResult,
   type RegisterCustomerResult,
   type RegisterDriverResult,
   type RequestContext,
@@ -332,6 +334,84 @@ export class AuthService {
   }
 
   async logoutCustomer(refreshToken: string | undefined): Promise<void> {
+    if (!refreshToken) return;
+    const stored = await this.authRepository.findRefreshTokenByHash(
+      this.tokens.hashRefreshToken(refreshToken),
+    );
+    if (!stored) return;
+    await this.authRepository.revokeTokenChain(
+      stored.id,
+      REVOKED_REASONS.logout,
+    );
+  }
+
+  async refreshDriver(
+    refreshToken: string | undefined,
+    context: RequestContext,
+  ): Promise<RefreshDriverResult> {
+    if (!refreshToken) throw new InvalidRefreshTokenError("missing");
+    const stored = await this.authRepository.findRefreshTokenByHash(
+      this.tokens.hashRefreshToken(refreshToken),
+    );
+    if (!stored) throw new InvalidRefreshTokenError();
+    // Checked before expiry, so a replayed expired token still revokes its chain.
+    if (stored.revokedAt !== null) {
+      await this.authRepository.revokeTokenChain(
+        stored.id,
+        REVOKED_REASONS.reuseDetected,
+      );
+      throw new InvalidRefreshTokenError();
+    }
+    if (parseUtcTimestamp(stored.expiresAt) <= new Date())
+      throw new InvalidRefreshTokenError();
+    const user = await this.authRepository.findUserById(stored.userId);
+    if (!user) throw new InvalidRefreshTokenError();
+    if (user.accountStatus !== "active")
+      throw new AccountNotActiveError(user.accountStatus);
+    // refresh_tokens has no role: the profile decides, so a customer's token can't mint a Driver access token.
+    const driver = await this.drivers.findProfileByUserId(user.id);
+    if (!driver) throw new NotADriverError();
+    const issuedRefreshToken: IssuedRefreshToken =
+      this.tokens.createRefreshToken();
+    const rotated = await this.db.transaction(async (tx) => {
+      const revoked = await this.authRepository.revokeRefreshTokenIfActive(
+        stored.id,
+        {
+          reason: REVOKED_REASONS.rotated,
+          replacedByToken: issuedRefreshToken.id,
+        },
+        tx,
+      );
+      if (!revoked) return false;
+      const newRefreshToken: NewRefreshToken = {
+        id: issuedRefreshToken.id,
+        userId: stored.userId,
+        tokenHash: issuedRefreshToken.tokenHash,
+        expiresAt: issuedRefreshToken.expiresAt,
+        ipAddress: context.ipAddress,
+      };
+      await this.authRepository.createRefreshToken(newRefreshToken, tx);
+      return true;
+    });
+    // Outside the transaction, so the revocation commits even though this request fails.
+    if (!rotated) {
+      await this.authRepository.revokeTokenChain(
+        stored.id,
+        REVOKED_REASONS.reuseDetected,
+      );
+      throw new InvalidRefreshTokenError();
+    }
+    const accessTokenClaims: AccessTokenClaims = {
+      userId: user.id,
+      role: ROLE_NAMES.driver,
+    };
+    return {
+      accessToken: this.tokens.signAccessToken(accessTokenClaims),
+      refreshToken: issuedRefreshToken,
+    };
+  }
+
+  async logoutDriver(refreshToken: string | undefined): Promise<void> {
     if (!refreshToken) return;
     const stored = await this.authRepository.findRefreshTokenByHash(
       this.tokens.hashRefreshToken(refreshToken),

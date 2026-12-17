@@ -1,10 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
-import type { Tx } from "../../../prisma/db.js";
+import type { TransactionRunner, Tx } from "../../../prisma/db.js";
+import { InvalidCurrentPasswordError, PhoneNumberInUseError } from "../../auth/auth.errors.js";
+import type { AccountsService, UserContactChanges } from "../../auth/index.js";
 import type { CitiesService } from "../../cities/index.js";
-import { WorkingCityNotAvailableError } from "../drivers.errors.js";
+import {
+  DriverBusyError,
+  DriverNotFoundError,
+  LicenseNumberInUseError,
+  WorkingCityNotAvailableError,
+} from "../drivers.errors.js";
 import type { DriversRepository, NewDriver } from "../drivers.repository.js";
 import { DriversService } from "../drivers.service.js";
 import type {
+  DriverProfileChanges,
   DriverRow,
   DriverVehicleRow,
   DriverWithRelationsRow,
@@ -67,7 +75,13 @@ const input: NewDriverProfile = {
 
 const setup = () => {
   const tx = { label: "transaction client" } as unknown as Tx;
+  const db = {
+    transaction: vi.fn(async (callback: (client: Tx) => Promise<unknown>) => callback(tx)),
+  };
   const driversRepository = {
+    updateProfile: vi.fn(
+      async (_userId: string, _changes: DriverProfileChanges, _client?: unknown): Promise<void> => undefined,
+    ),
     createDriver: vi.fn(async (_data: NewDriver, _client?: unknown): Promise<DriverRow> => driverRow),
     createVehicle: vi.fn(
       async (_driverId: string, _data: NewVehicle, _client?: unknown): Promise<DriverVehicleRow> => vehicleRow,
@@ -80,11 +94,19 @@ const setup = () => {
     ),
   };
   const citiesService = { isActive: vi.fn(async (_cityId: string): Promise<boolean> => true) };
+  const accountsService = {
+    verifyPassword: vi.fn(async (_userId: string, _password: string): Promise<void> => undefined),
+    updateContact: vi.fn(
+      async (_userId: string, _changes: UserContactChanges, _client?: unknown): Promise<void> => undefined,
+    ),
+  };
   const service = new DriversService(
+    db as unknown as TransactionRunner,
     driversRepository as unknown as DriversRepository,
     citiesService as unknown as CitiesService,
+    accountsService as unknown as AccountsService,
   );
-  return { service, tx, driversRepository, citiesService };
+  return { service, tx, db, driversRepository, citiesService, accountsService };
 };
 
 describe("DriversService", () => {
@@ -181,6 +203,206 @@ describe("DriversService", () => {
       driversRepository.findByUserId.mockResolvedValue({ ...driverWithRelations, user: null });
 
       expect(await service.findProfileByUserId("user-1")).toBeNull();
+    });
+  });
+
+  describe("getProfile", () => {
+    it("returns the driver's profile", async () => {
+      const { service, driversRepository } = setup();
+
+      const result = await service.getProfile("user-1");
+
+      expect(driversRepository.findByUserId).toHaveBeenCalledExactlyOnceWith("user-1", undefined);
+      expect(result).toMatchObject({ id: "driver-1", status: "pending", email: "omar@example.com" });
+    });
+
+    it("throws DriverNotFoundError when the user has no driver profile", async () => {
+      const { service, driversRepository } = setup();
+      driversRepository.findByUserId.mockResolvedValue(null);
+
+      await expect(service.getProfile("user-1")).rejects.toBeInstanceOf(DriverNotFoundError);
+    });
+  });
+
+  describe("updateProfile", () => {
+    const busyDriver = { ...driverWithRelations, availabilityStatus: "busy" } as unknown as DriverWithRelationsRow;
+
+    it("writes the profile changes and reads the profile back, both inside one transaction", async () => {
+      const { service, tx, db, driversRepository, accountsService } = setup();
+
+      const result = await service.updateProfile("user-1", {
+        firstName: "Omar",
+        lastName: "Ali",
+        dateOfBirth: "1990-01-01",
+        licenseNumber: "LIC-NEW",
+        licenseExpiryDate: "2029-01-01",
+      });
+
+      expect(db.transaction).toHaveBeenCalledTimes(1);
+      expect(driversRepository.updateProfile).toHaveBeenCalledExactlyOnceWith(
+        "user-1",
+        {
+          firstName: "Omar",
+          lastName: "Ali",
+          dateOfBirth: "1990-01-01",
+          licenseNumber: "LIC-NEW",
+          licenseExpiryDate: "2029-01-01",
+        },
+        tx,
+      );
+      expect(driversRepository.findByUserId).toHaveBeenLastCalledWith("user-1", tx);
+      expect(accountsService.verifyPassword).not.toHaveBeenCalled();
+      expect(accountsService.updateContact).not.toHaveBeenCalled();
+      expect(result).toMatchObject({ id: "driver-1" });
+    });
+
+    it("throws DriverNotFoundError and writes nothing when the user has no driver profile", async () => {
+      const { service, driversRepository, db } = setup();
+      driversRepository.findByUserId.mockResolvedValue(null);
+
+      await expect(service.updateProfile("user-1", { firstName: "Omar" })).rejects.toBeInstanceOf(
+        DriverNotFoundError,
+      );
+      expect(db.transaction).not.toHaveBeenCalled();
+    });
+
+    it("lets a pending driver edit the profile", async () => {
+      const { service, driversRepository } = setup();
+
+      await service.updateProfile("user-1", { lastName: "Ali" });
+
+      expect(driversRepository.updateProfile).toHaveBeenCalledTimes(1);
+    });
+
+    it("checks the current password, then changes the phone through updateContact with the transaction client", async () => {
+      const { service, tx, accountsService, driversRepository } = setup();
+
+      await service.updateProfile("user-1", { phoneNumber: "+201009876543", currentPassword: "secret-1" });
+
+      expect(accountsService.verifyPassword).toHaveBeenCalledExactlyOnceWith("user-1", "secret-1");
+      expect(accountsService.updateContact).toHaveBeenCalledExactlyOnceWith(
+        "user-1",
+        { phoneNumber: "+201009876543", phoneVerifiedAt: null },
+        tx,
+      );
+      expect(driversRepository.updateProfile).not.toHaveBeenCalled();
+    });
+
+    it("checks the current password, then changes the email with its normalized form and clears emailVerifiedAt", async () => {
+      const { service, tx, accountsService } = setup();
+
+      await service.updateProfile("user-1", { email: "Omar.New@Example.com", currentPassword: "secret-1" });
+
+      expect(accountsService.verifyPassword).toHaveBeenCalledExactlyOnceWith("user-1", "secret-1");
+      expect(accountsService.updateContact).toHaveBeenCalledExactlyOnceWith(
+        "user-1",
+        { email: "Omar.New@Example.com", normalizedEmail: "omar.new@example.com", emailVerifiedAt: null },
+        tx,
+      );
+    });
+
+    it("throws InvalidCurrentPasswordError and writes nothing when the password is wrong", async () => {
+      const { service, db, accountsService } = setup();
+      accountsService.verifyPassword.mockRejectedValue(new InvalidCurrentPasswordError());
+
+      await expect(
+        service.updateProfile("user-1", { phoneNumber: "+201009876543", currentPassword: "wrong" }),
+      ).rejects.toBeInstanceOf(InvalidCurrentPasswordError);
+      expect(db.transaction).not.toHaveBeenCalled();
+      expect(accountsService.updateContact).not.toHaveBeenCalled();
+    });
+
+    it("checks the password but changes no contact when the same phone and email (any case) are sent", async () => {
+      const { service, accountsService } = setup();
+
+      await service.updateProfile("user-1", {
+        phoneNumber: "+201001234567",
+        email: "OMAR@example.com",
+        currentPassword: "secret-1",
+      });
+
+      expect(accountsService.verifyPassword).toHaveBeenCalledTimes(1);
+      expect(accountsService.updateContact).not.toHaveBeenCalled();
+    });
+
+    it("rethrows a phone conflict from updateContact, so the transaction rolls back", async () => {
+      const { service, accountsService, driversRepository } = setup();
+      accountsService.updateContact.mockRejectedValue(new PhoneNumberInUseError());
+
+      await expect(
+        service.updateProfile("user-1", { phoneNumber: "+201009876543", currentPassword: "x", firstName: "Omar" }),
+      ).rejects.toBeInstanceOf(PhoneNumberInUseError);
+      expect(driversRepository.updateProfile).not.toHaveBeenCalled();
+    });
+
+    it("rethrows a licence conflict from the repository", async () => {
+      const { service, driversRepository } = setup();
+      driversRepository.updateProfile.mockRejectedValue(new LicenseNumberInUseError());
+
+      await expect(service.updateProfile("user-1", { licenseNumber: "LIC-TAKEN" })).rejects.toBeInstanceOf(
+        LicenseNumberInUseError,
+      );
+    });
+
+    it("moves the driver to a new active city", async () => {
+      const { service, tx, citiesService, driversRepository } = setup();
+
+      await service.updateProfile("user-1", { workingCityId: "city-2" });
+
+      expect(citiesService.isActive).toHaveBeenCalledExactlyOnceWith("city-2");
+      expect(driversRepository.updateProfile).toHaveBeenCalledExactlyOnceWith(
+        "user-1",
+        { workingCityId: "city-2" },
+        tx,
+      );
+    });
+
+    it("throws WorkingCityNotAvailableError and writes nothing for an unknown or inactive new city", async () => {
+      const { service, citiesService, db } = setup();
+      citiesService.isActive.mockResolvedValue(false);
+
+      await expect(service.updateProfile("user-1", { workingCityId: "city-x" })).rejects.toBeInstanceOf(
+        WorkingCityNotAvailableError,
+      );
+      expect(db.transaction).not.toHaveBeenCalled();
+    });
+
+    it("throws DriverBusyError and writes nothing when a busy driver changes city", async () => {
+      const { service, driversRepository, db } = setup();
+      driversRepository.findByUserId.mockResolvedValue(busyDriver);
+
+      await expect(service.updateProfile("user-1", { workingCityId: "city-2" })).rejects.toBeInstanceOf(
+        DriverBusyError,
+      );
+      expect(db.transaction).not.toHaveBeenCalled();
+    });
+
+    it("lets a busy driver change other fields", async () => {
+      const { service, driversRepository } = setup();
+      driversRepository.findByUserId.mockResolvedValue(busyDriver);
+
+      await service.updateProfile("user-1", { firstName: "Omar" });
+
+      expect(driversRepository.updateProfile).toHaveBeenCalledTimes(1);
+    });
+
+    it("skips the active-city check and writes no city when the current city is sent", async () => {
+      const { service, citiesService, driversRepository } = setup();
+
+      await service.updateProfile("user-1", { workingCityId: "city-1", firstName: "Omar" });
+
+      expect(citiesService.isActive).not.toHaveBeenCalled();
+      expect(driversRepository.updateProfile.mock.calls[0]?.[1]).toStrictEqual({ firstName: "Omar" });
+    });
+
+    it("lets a busy driver send the current city with other changes", async () => {
+      const { service, citiesService, driversRepository } = setup();
+      driversRepository.findByUserId.mockResolvedValue(busyDriver);
+
+      await service.updateProfile("user-1", { workingCityId: "city-1", firstName: "Omar" });
+
+      expect(citiesService.isActive).not.toHaveBeenCalled();
+      expect(driversRepository.updateProfile.mock.calls[0]?.[1]).toStrictEqual({ firstName: "Omar" });
     });
   });
 });

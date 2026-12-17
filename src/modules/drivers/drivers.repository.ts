@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
+import { nowTimestamp } from "../../common/timestamps.js";
 import type { DbClient } from "../../prisma/db.js";
 import { LicenseNumberInUseError, NationalIdInUseError, PlateNumberInUseError } from "./drivers.errors.js";
 import {
   DRIVER_AVAILABILITY_STATUSES,
   DRIVER_STATUSES,
+  type DriverProfileChanges,
   type DriverRow,
   type DriverVehicleRow,
   type DriverWithRelationsRow,
@@ -37,6 +39,19 @@ const toDriverColumns = (data: NewDriver) => ({
   licenseNumber: data.licenseNumber as DriverRow["licenseNumber"],
   licenseExpiryDate: data.licenseExpiryDate as DriverRow["licenseExpiryDate"],
   workingCityId: data.workingCityId,
+});
+
+const toChangedColumns = (changes: DriverProfileChanges) => ({
+  ...(changes.firstName === undefined ? {} : { firstName: changes.firstName as DriverRow["firstName"] }),
+  ...(changes.lastName === undefined ? {} : { lastName: changes.lastName as DriverRow["lastName"] }),
+  ...(changes.dateOfBirth === undefined ? {} : { dateOfBirth: changes.dateOfBirth as DriverRow["dateOfBirth"] }),
+  ...(changes.licenseNumber === undefined
+    ? {}
+    : { licenseNumber: changes.licenseNumber as DriverRow["licenseNumber"] }),
+  ...(changes.licenseExpiryDate === undefined
+    ? {}
+    : { licenseExpiryDate: changes.licenseExpiryDate as DriverRow["licenseExpiryDate"] }),
+  ...(changes.workingCityId === undefined ? {} : { workingCityId: changes.workingCityId }),
 });
 
 const toVehicleColumns = (data: NewVehicle) => ({
@@ -77,6 +92,17 @@ export class DriversRepository {
         driverId,
         ...toVehicleColumns(data),
         isActive: true,
+      });
+    } catch (error) {
+      throw toDriverConflict(error);
+    }
+  }
+
+  async updateProfile(userId: string, changes: DriverProfileChanges, client: DbClient = this.db): Promise<void> {
+    try {
+      await client.orm.public.Driver.where({ userId }).updateAndCount({
+        ...toChangedColumns(changes),
+        updatedAt: nowTimestamp(),
       });
     } catch (error) {
       throw toDriverConflict(error);

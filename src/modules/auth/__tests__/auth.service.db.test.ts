@@ -9,8 +9,10 @@ import { CitiesRepository } from "../../cities/cities.repository.js";
 import { CitiesService } from "../../cities/cities.service.js";
 import type { CustomersService } from "../../customers/index.js";
 import { PlateNumberInUseError } from "../../drivers/drivers.errors.js";
+import { NotADriverError } from "../auth.errors.js";
 import { DriversRepository } from "../../drivers/drivers.repository.js";
 import { DriversService } from "../../drivers/drivers.service.js";
+import { AccountsService } from "../accounts.service.js";
 import { AuthRepository } from "../auth.repository.js";
 import { AuthService } from "../auth.service.js";
 import { ROLE_NAMES } from "../auth.types.js";
@@ -58,7 +60,12 @@ const setup = () => {
     db,
     new AuthRepository(db),
     {} as unknown as CustomersService,
-    new DriversService(driversRepository, new CitiesService(new CitiesRepository(db))),
+    new DriversService(
+      db,
+      driversRepository,
+      new CitiesService(new CitiesRepository(db)),
+      new AccountsService(db, new AuthRepository(db), new PasswordHasher()),
+    ),
     new PasswordHasher(),
     new TokenService({ accessSecret: "test-access-secret-at-least-32-chars!!", accessTtlSeconds: 900, refreshTtlDays: 7 }),
   );
@@ -157,6 +164,42 @@ describe("AuthService (database)", () => {
       const tokens = await db.orm.identity.RefreshToken.where({ userId: rows.user?.id ?? "" }).all();
       expect(tokens).toHaveLength(1);
       expect(tokens[0]?.tokenHash).not.toBe(result.refreshToken.token);
+    });
+  });
+
+  describe("refreshDriver", () => {
+    it("rotates a driver's token: the old row is revoked and linked to the new one", async () => {
+      const { service } = setup();
+      const input = registerInput(await createCity(), `P-${uniqueDigits(10)}`);
+      await service.registerDriver(input);
+      const login = await service.loginDriver({ email: input.email, password: PASSWORD }, { ipAddress: null });
+
+      const result = await service.refreshDriver(login.refreshToken.token, { ipAddress: null });
+
+      const { user } = await rowsFor(input.email);
+      const tokens = await db.orm.identity.RefreshToken.where({ userId: user?.id ?? "" }).all();
+      const old = tokens.find((token) => token.id !== result.refreshToken.id);
+      expect(tokens).toHaveLength(2);
+      expect(old?.revokedReason).toBe("rotated");
+      expect(old?.replacedByToken).toBe(result.refreshToken.id);
+    });
+
+    it("answers 403 for a token whose user has no driver profile, and leaves the token live", async () => {
+      const { service } = setup();
+      const input = registerInput(await createCity(), `P-${uniqueDigits(10)}`);
+      await service.registerDriver(input);
+      const login = await service.loginDriver({ email: input.email, password: PASSWORD }, { ipAddress: null });
+      const user = await db.orm.identity.User.where({ normalizedEmail: input.email }).first();
+      await db.orm.public.DriverVehicle.where({ driverId: login.driver.id }).deleteAndCount();
+      await db.orm.public.Driver.where({ userId: user?.id ?? "" }).deleteAndCount();
+
+      await expect(service.refreshDriver(login.refreshToken.token, { ipAddress: null })).rejects.toBeInstanceOf(
+        NotADriverError,
+      );
+
+      const tokens = await db.orm.identity.RefreshToken.where({ userId: user?.id ?? "" }).all();
+      expect(tokens).toHaveLength(1);
+      expect(tokens[0]?.revokedAt).toBeNull();
     });
   });
 });
