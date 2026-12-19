@@ -22,6 +22,7 @@ Read these before you design. Most of them also load by path while you write:
 - `.claude/rules/coding-conventions.md`, `module-layers.md`, `typescript-setup.md`: the code
 - `.claude/rules/testing.md`: the tests
 - `.claude/rules/open-api-rules.md`: the spec
+- `critical-topics.md` (in this folder): how to find, prove and explain the critical topics
 - the `prisma-8` skill for any contract, migration or query API question, and Context7 or the Zod MCP for any other
   library API. Never guess an API.
 
@@ -57,7 +58,9 @@ These hold at every step, after `go` too:
 Then make **your own design**, and keep it to yourself until step 2: the endpoint, every rule with its source, the
 flow, the errors (status and code), the data and any contract change, the validation, the transaction, the edge
 cases and the test cases. To find edge cases, use the "Techniques" and "Error guessing" lists in
-`.claude/agents/test-designer.md`.
+`.claude/agents/test-designer.md`. Then find the feature's **critical topics** (races, transactions, security
+boundaries, money and state, patterns used for the first time) with the lists in `critical-topics.md`. Plain CRUD
+has none.
 
 ## 2. Flow check
 
@@ -102,6 +105,9 @@ One line per step, through the layers, in the order the code runs.
 ## Errors
 | Case | Status | Code |
 
+## Critical topics
+One block per topic, as `critical-topics.md` says, or `none (plain CRUD)`.
+
 ## Data
 Tables read and written. Contract change: none, or the change and the migration name.
 
@@ -136,6 +142,8 @@ change, the answer must come with the `go`.
    needed. The E2E setup doesn't exist yet, so ask once before adding it. If the answer is no, the report says so.
    Database tests need `db-test`. When it is down, ask the user to run `npm run test:db:up` and
    `npm run test:db:migrate`. If they don't, write the tests anyway and report them as not run.
+   **Prove every race** of the plan's critical topics, as `critical-topics.md` says: a race test first, a SQL
+   experiment on `db-test` when a test can't show it. Keep the real output for the topic note.
 6. **Self-review:** read every file you wrote against the plan and the rules files, and fix what you find:
    - the code, the plan and `docs/api/` say the same thing: flow, status codes, error codes
    - every acceptance criterion of the issue is met
@@ -171,7 +179,8 @@ change, the answer must come with the `go`.
 
 ## 5. Report
 
-1. **Vault notes:** write them as `report.md` (in this folder) says.
+1. **Vault notes:** write them as `report.md` (in this folder) says, plus **one Explanations note per critical
+   topic**, as `critical-topics.md` says.
 2. **Progress:** add one row to the Features table of `.learning/progress.md`, in the table's own columns, like the
    `List cuisines` row: type `ship`, `—` in the learning columns, and a status such as
    `built by Claude (ship), branch <branch>, not merged`. Never use a phase word from
@@ -181,6 +190,7 @@ change, the answer must come with the `go`.
    - the report's path
    - what now works, in one line
    - the real test counts per level, and what didn't run, and why
+   - each critical topic in one line (what could go wrong, how it is handled, the proof), and its note's path
    - the security findings, and the report path
    - anything left open
    - the draft commit message
