@@ -13,14 +13,9 @@ const requestLine = (
 
 export const requestLogger = pinoHttp({
   logger,
-  genReqId: (req, res) => {
-    const incoming = req.headers["x-request-id"];
-    const id =
-      typeof incoming === "string" &&
-      incoming.length > 0 &&
-      incoming.length <= 100
-        ? incoming
-        : randomUUID();
+  // Never the client's X-Request-Id: audit_log.request_id copies this id.
+  genReqId: (_req, res) => {
+    const id = randomUUID();
     res.setHeader("X-Request-Id", id);
     return id;
   },
