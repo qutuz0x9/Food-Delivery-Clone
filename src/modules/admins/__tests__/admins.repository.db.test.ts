@@ -79,4 +79,27 @@ describe("AdminsRepository (database)", () => {
       });
     });
   });
+
+  describe("updateProfile", () => {
+    it("writes the sent fields and updated_at for that admin only", async () => {
+      await withRollback(async (tx) => {
+        const target = await createUser(tx);
+        const other = await createUser(tx);
+        await createAdmin(target.id, tx);
+        await createAdmin(other.id, tx);
+
+        await repository.updateProfile(
+          target.id,
+          { firstName: "Noura", profileImageUrl: "https://cdn.example.com/a.jpg" },
+          tx,
+        );
+
+        const updated = await repository.findByUserId(target.id, tx);
+        const untouched = await repository.findByUserId(other.id, tx);
+        expect(updated).toMatchObject({ firstName: "Noura", lastName: "Adel", profileImageUrl: "https://cdn.example.com/a.jpg" });
+        expect(updated?.updatedAt).not.toBeNull();
+        expect(untouched).toMatchObject({ firstName: "Nour", profileImageUrl: null, updatedAt: null });
+      });
+    });
+  });
 });

@@ -330,7 +330,9 @@ adminProfile:
 
     summary: View own administrator profile
 
-    description: Returns the profile of the currently authenticated administrator.
+    description: |
+      Returns the profile of the currently authenticated administrator. The account is taken from the access
+      token, never from the request. A caller with no administrator profile gets `404 ADMIN_NOT_FOUND`.
 
     operationId: getAdminProfile
 
@@ -364,6 +366,9 @@ adminProfile:
       "403":
         $ref: "../responses/common.yaml#/Forbidden"
 
+      "404":
+        $ref: "../responses/common.yaml#/NotFound"
+
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"
 
@@ -374,9 +379,21 @@ adminProfile:
     summary: Update own administrator profile
 
     description: |
-      Updates the profile of the currently authenticated administrator. Only the supplied fields
-      change. The phone number belongs to the user account and must stay unique (`409` otherwise); the
-      login email cannot be changed here.
+      Updates the profile of the currently authenticated administrator. Only the supplied fields change;
+      `profileImageUrl` may be set to `null` to clear it. Unknown fields are dropped, so a body with only them
+      (or with only `currentPassword`) is an empty body (`400`).
+
+      The email and phone number belong to the user account, and both must stay unique (`409 EMAIL_ALREADY_EXISTS`
+      or `409 VALUE_ALREADY_IN_USE`; the email is compared without case). Sending either needs `currentPassword`
+      (`400 INVALID_CURRENT_PASSWORD` when it is wrong). A changed email or phone clears its verified timestamp,
+      deletes its pending codes and ends every session (all refresh tokens are revoked). The same email in another
+      case is not a change.
+
+      Names are 1 to 100 characters with no invisible characters; `profileImageUrl` is an http(s) URL of at most
+      2048 characters. The contact change and the profile change are saved together or not at all; a caller with
+      no administrator profile gets `404 ADMIN_NOT_FOUND`. Editing your own profile writes no `audit_log` row.
+
+      Each administrator may send 10 updates every 15 minutes, then `429`.
 
     operationId: updateAdminProfile
 
@@ -395,9 +412,23 @@ adminProfile:
               value:
                 firstName: Sara
                 phoneNumber: "+201112223334"
+                currentPassword: StrongPassword123!
+            changeEmail:
+              summary: Change the login email (needs the current password)
+              value:
+                email: sara.m@example.com
+                currentPassword: StrongPassword123!
             emptyBody:
               summary: Empty body (400)
               value: {}
+            missingCurrentPassword:
+              summary: "`phoneNumber` without `currentPassword` (400)"
+              value:
+                phoneNumber: "+201009876543"
+            firstNameTooLong:
+              summary: "`firstName` longer than 100 characters (400)"
+              value:
+                firstName: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 
     responses:
       "200":
@@ -429,8 +460,14 @@ adminProfile:
       "403":
         $ref: "../responses/common.yaml#/Forbidden"
 
+      "404":
+        $ref: "../responses/common.yaml#/NotFound"
+
       "409":
         $ref: "../responses/common.yaml#/Conflict"
+
+      "429":
+        $ref: "../responses/common.yaml#/TooManyRequests"
 
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"
@@ -444,7 +481,13 @@ changePasswordAdmin:
 
     description: |
       Changes the password of the currently authenticated administrator. The current password must be
-      supplied. Existing refresh tokens are revoked.
+      supplied and the new one confirmed; the new password must differ from the current one.
+
+      A wrong current password answers `400 INVALID_CURRENT_PASSWORD` (the access token is valid, so not `401`).
+      Every refresh token of the account is revoked and the response clears the `refreshToken` cookie on
+      `Path=/api/v1/auth`, so every device logs in again. The access token stays valid until it expires.
+
+      Each administrator may try 5 times every 15 minutes, then `429`.
 
     operationId: changePasswordAdmin
 
@@ -482,6 +525,12 @@ changePasswordAdmin:
     responses:
       "200":
         description: Password changed successfully
+        headers:
+          Set-Cookie:
+            description: Expires the `refreshToken` cookie, because every session has ended.
+            schema:
+              type: string
+            example: refreshToken=; Path=/api/v1/auth; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure; SameSite=Strict
         content:
           application/json:
             schema:
@@ -499,6 +548,9 @@ changePasswordAdmin:
 
       "403":
         $ref: "../responses/common.yaml#/Forbidden"
+
+      "429":
+        $ref: "../responses/common.yaml#/TooManyRequests"
 
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"
