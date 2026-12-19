@@ -5,7 +5,7 @@ import { authRouter, restaurantAuthRouter } from "./modules/auth/auth.module.js"
 import { authenticate, ROLE_NAMES } from "./modules/auth/index.js";
 import { adminCitiesRouter, citiesRouter } from "./modules/cities/cities.module.js";
 import { customersRouter } from "./modules/customers/customers.module.js";
-import { driversRouter } from "./modules/drivers/drivers.module.js";
+import { adminDriversRouter, driversRouter } from "./modules/drivers/drivers.module.js";
 import { paymentMethodsRouter } from "./modules/payments/payments.module.js";
 import { adminRestaurantsRouter, cuisinesRouter, restaurantRouter } from "./modules/restaurants/restaurants.module.js";
 
@@ -21,6 +21,7 @@ apiRouter.use("/driver", authenticate, requireRole(ROLE_NAMES.driver), driversRo
 apiRouter.use("/admin/me", authenticate, requireRole(ROLE_NAMES.admin), adminRouter);
 apiRouter.use("/admin/cities", authenticate, requireRole(ROLE_NAMES.admin), adminCitiesRouter);
 apiRouter.use("/admin/restaurants", authenticate, requireRole(ROLE_NAMES.admin), adminRestaurantsRouter);
+apiRouter.use("/admin/drivers", authenticate, requireRole(ROLE_NAMES.admin), adminDriversRouter);
 apiRouter.use("/cities", citiesRouter);
 apiRouter.use("/payment-methods", paymentMethodsRouter);
 apiRouter.use("/cuisines", cuisinesRouter);

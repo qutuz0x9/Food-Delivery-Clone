@@ -73,6 +73,7 @@ const setup = () => {
       driversRepository,
       citiesService,
       accountsService,
+      {} as AuditService,
     ),
     new RestaurantsService(db, restaurantsRepository, citiesService, accountsService, {} as AuditService),
     new AdminsService(db, new AdminsRepository(db), accountsService),

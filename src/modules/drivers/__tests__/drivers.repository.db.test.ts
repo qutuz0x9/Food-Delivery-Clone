@@ -268,4 +268,51 @@ describe("DriversRepository (database)", () => {
       });
     });
   });
+
+  describe("findSummaryForAdmin", () => {
+    it("returns the driver with the user's contact and account status and the working city", async () => {
+      await withRollback(async (tx) => {
+        const user = await createUser(tx);
+        const city = await createCity(tx);
+        const driver = await repository.createDriver(newDriver(user.id, city.id), tx);
+
+        const found = await repository.findSummaryForAdmin(driver.id, tx);
+
+        expect(found?.id).toBe(driver.id);
+        expect(found?.user).toStrictEqual({ email: user.email, phoneNumber: user.phoneNumber, accountStatus: "active" });
+        expect(found?.workingCity).toStrictEqual({ id: city.id, name: city.name, country: "Egypt" });
+      });
+    });
+
+    it("returns null when the driver's user is soft-deleted, or the id is unknown", async () => {
+      await withRollback(async (tx) => {
+        const user = await createUser(tx);
+        const driver = await repository.createDriver(newDriver(user.id, (await createCity(tx)).id), tx);
+        await tx.orm.identity.User.where({ id: user.id }).update({ deletedAt: new Date().toISOString() as TimestampString<6> });
+
+        expect(await repository.findSummaryForAdmin(driver.id, tx)).toBeNull();
+        expect(await repository.findSummaryForAdmin(randomUUID(), tx)).toBeNull();
+      });
+    });
+  });
+
+  describe("setStatus", () => {
+    it("changes only that driver's status and moves updatedAt", async () => {
+      await withRollback(async (tx) => {
+        const city = await createCity(tx);
+        const driver = await repository.createDriver(newDriver((await createUser(tx)).id, city.id), tx);
+        const other = await repository.createDriver(newDriver((await createUser(tx)).id, city.id), tx);
+        await tx.orm.public.Driver.where({ id: driver.id }).update({ updatedAt: "2026-01-01 00:00:00" as TimestampString<6> });
+
+        await repository.setStatus(driver.id, "active", tx);
+
+        const changed = await tx.orm.public.Driver.where({ id: driver.id }).first();
+        const untouched = await tx.orm.public.Driver.where({ id: other.id }).first();
+        expect(changed?.status).toBe("active");
+        expect(changed?.availabilityStatus).toBe("offline");
+        expect(changed?.updatedAt).not.toBe("2026-01-01 00:00:00");
+        expect(untouched?.status).toBe("pending");
+      });
+    });
+  });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { toDriverProfileResponse } from "../drivers.mapper.js";
-import type { DriverCity, DriverRow, DriverUser, DriverVehicleRow } from "../drivers.types.js";
+import { toAdminDriverSummary, toDriverProfileResponse } from "../drivers.mapper.js";
+import type { DriverAdminUser, DriverCity, DriverRow, DriverUser, DriverVehicleRow } from "../drivers.types.js";
 
 const driver = {
   id: "driver-1",
@@ -82,6 +82,37 @@ describe("toDriverProfileResponse", () => {
     const fresh = { ...driver, rating: null, totalDeliveries: null } as unknown as DriverRow;
 
     const result = toDriverProfileResponse(fresh, user, city, null);
+
+    expect(result.rating).toBe(0);
+    expect(result.totalDeliveries).toBe(0);
+  });
+});
+
+describe("toAdminDriverSummary", () => {
+  const adminUser: DriverAdminUser = { email: "omar@example.com", phoneNumber: "+201001234567", accountStatus: "suspended" };
+
+  it("lists every summary field by name, with the account status and the rating as a number", () => {
+    expect(toAdminDriverSummary(driver, adminUser, city)).toStrictEqual({
+      id: "driver-1",
+      userId: "user-1",
+      firstName: "Omar",
+      lastName: "Hassan",
+      email: "omar@example.com",
+      phoneNumber: "+201001234567",
+      workingCity: { id: "city-1", name: "Cairo", country: "Egypt" },
+      status: "pending",
+      availabilityStatus: "offline",
+      accountStatus: "suspended",
+      rating: 4.75,
+      totalDeliveries: 12,
+      createdAt: "2026-12-17T10:00:00.123Z",
+    });
+  });
+
+  it("answers 0 for a missing rating or delivery count", () => {
+    const fresh = { ...driver, rating: null, totalDeliveries: null } as unknown as DriverRow;
+
+    const result = toAdminDriverSummary(fresh, adminUser, city);
 
     expect(result.rating).toBe(0);
     expect(result.totalDeliveries).toBe(0);

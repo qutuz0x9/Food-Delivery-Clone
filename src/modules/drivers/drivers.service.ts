@@ -1,17 +1,25 @@
 import type { DbClient, TransactionRunner } from "../../prisma/db.js";
+import type { AuditActor, AuditService } from "../audit/index.js";
 import type { AccountsService, UserContactChanges } from "../auth/index.js";
 import type { CitiesService } from "../cities/index.js";
-import { DriverBusyError, DriverNotFoundError, WorkingCityNotAvailableError } from "./drivers.errors.js";
-import { toDriverProfileResponse } from "./drivers.mapper.js";
+import {
+  DriverBusyError,
+  DriverNotFoundError,
+  DriverStatusUnchangedError,
+  WorkingCityNotAvailableError,
+} from "./drivers.errors.js";
+import { toAdminDriverSummary, toDriverProfileResponse } from "./drivers.mapper.js";
 import type { DriversRepository } from "./drivers.repository.js";
 import {
+  DRIVER_AUDIT,
   DRIVER_AVAILABILITY_STATUSES,
+  type AdminDriverSummary,
   type DriverProfileChanges,
   type DriverProfileResponse,
   type DriverUser,
   type NewDriverProfile,
 } from "./drivers.types.js";
-import type { UpdateDriverProfileInput } from "./drivers.validation.js";
+import type { UpdateDriverProfileInput, UpdateDriverStatusInput } from "./drivers.validation.js";
 
 const emailChanges = (email: string | undefined, currentEmail: string): UserContactChanges =>
   email === undefined || email.toLowerCase() === currentEmail.toLowerCase()
@@ -42,17 +50,20 @@ export class DriversService {
   private readonly driversRepository: DriversRepository;
   private readonly citiesService: CitiesService;
   private readonly accountsService: AccountsService;
+  private readonly auditService: AuditService;
 
   constructor(
     db: TransactionRunner,
     driversRepository: DriversRepository,
     citiesService: CitiesService,
     accountsService: AccountsService,
+    auditService: AuditService,
   ) {
     this.db = db;
     this.driversRepository = driversRepository;
     this.citiesService = citiesService;
     this.accountsService = accountsService;
+    this.auditService = auditService;
   }
 
   async assertWorkingCityAvailable(cityId: string): Promise<void> {
@@ -104,6 +115,32 @@ export class DriversService {
       const updated = await this.findProfileByUserId(userId, tx);
       if (!updated) throw new DriverNotFoundError();
       return updated;
+    });
+  }
+
+  async setStatus(driverId: string, status: UpdateDriverStatusInput["status"], actor: AuditActor): Promise<AdminDriverSummary> {
+    return this.db.transaction(async (tx) => {
+      await this.driversRepository.lockById(driverId, tx);
+      const current = await this.driversRepository.findSummaryForAdmin(driverId, tx);
+      if (!current) throw new DriverNotFoundError();
+      if (current.status === status) throw new DriverStatusUnchangedError();
+
+      await this.driversRepository.setStatus(driverId, status, tx);
+      await this.auditService.record(
+        actor,
+        {
+          action: DRIVER_AUDIT.setStatus,
+          entityName: DRIVER_AUDIT.entityName,
+          entityId: driverId,
+          oldValue: { status: current.status },
+          newValue: { status },
+        },
+        tx,
+      );
+
+      const updated = await this.driversRepository.findSummaryForAdmin(driverId, tx);
+      if (!updated?.user || !updated.workingCity) throw new DriverNotFoundError();
+      return toAdminDriverSummary(updated, updated.user, updated.workingCity);
     });
   }
 }

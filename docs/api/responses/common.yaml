@@ -138,6 +138,13 @@ Conflict:
             message: Only a pending restaurant registration can be approved or rejected
             error:
               code: RESTAURANT_NOT_PENDING
+        driverStatusUnchanged:
+          summary: The driver already has the requested status
+          value:
+            success: false
+            message: The driver already has this status
+            error:
+              code: DRIVER_STATUS_UNCHANGED
         offerNoLongerAvailable:
           summary: The delivery request was accepted by another driver, withdrawn or expired
           value:
@@ -304,6 +311,13 @@ NotFound:
               code: CUSTOMER_NOT_FOUND
         driverProfileNotFound:
           summary: No driver profile for the authenticated user
+          value:
+            success: false
+            message: Driver profile not found
+            error:
+              code: DRIVER_NOT_FOUND
+        driverNotFound:
+          summary: No driver with this id, or its account was deleted
           value:
             success: false
             message: Driver profile not found

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { updateDriverProfileSchema } from "../drivers.validation.js";
+import { driverParamsSchema, updateDriverProfileSchema, updateDriverStatusSchema } from "../drivers.validation.js";
 
 const failedFields = (body: unknown): string[] => {
   const result = updateDriverProfileSchema.safeParse(body);
@@ -107,5 +107,30 @@ describe("updateDriverProfileSchema", () => {
   it("rejects a current password longer than 128 characters", () => {
     expect(failedFields({ firstName: "Omar", currentPassword: "a".repeat(128) })).toEqual([]);
     expect(failedFields({ firstName: "Omar", currentPassword: "a".repeat(129) })).toEqual(["currentPassword"]);
+  });
+});
+
+describe("updateDriverStatusSchema", () => {
+  it.each(["active", "inactive"])("accepts %s", (status) => {
+    expect(updateDriverStatusSchema.parse({ status })).toStrictEqual({ status });
+  });
+
+  it.each([
+    ["pending, which can't be set by hand", { status: "pending" }],
+    ["an unknown value", { status: "suspended" }],
+    ["a different case", { status: "Active" }],
+    ["a missing status", {}],
+  ])("rejects %s on status", (_name, body) => {
+    const result = updateDriverStatusSchema.safeParse(body);
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.path.join("."))).toEqual(["status"]);
+  });
+});
+
+describe("driverParamsSchema", () => {
+  it("accepts a UUID and rejects anything else on driverId", () => {
+    expect(driverParamsSchema.safeParse({ driverId: "e035c191-7d58-42be-9f78-c9a9351192dd" }).success).toBe(true);
+    expect(driverParamsSchema.safeParse({ driverId: "driver-1" }).error?.issues[0]?.path).toEqual(["driverId"]);
   });
 });

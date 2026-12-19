@@ -1,12 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { nowTimestamp } from "../../common/timestamps.js";
-import type { DbClient } from "../../prisma/db.js";
+import type { Db, DbClient, Tx } from "../../prisma/db.js";
 import { LicenseNumberInUseError, NationalIdInUseError, PlateNumberInUseError } from "./drivers.errors.js";
 import {
   DRIVER_AVAILABILITY_STATUSES,
   DRIVER_STATUSES,
+  type AdminDriverRow,
   type DriverProfileChanges,
   type DriverRow,
+  type DriverStatus,
   type DriverVehicleRow,
   type DriverWithRelationsRow,
   type NewDriverProfile,
@@ -65,9 +67,9 @@ const toVehicleColumns = (data: NewVehicle) => ({
 });
 
 export class DriversRepository {
-  private readonly db: DbClient;
+  private readonly db: Db;
 
-  constructor(db: DbClient) {
+  constructor(db: Db) {
     this.db = db;
   }
 
@@ -116,6 +118,27 @@ export class DriversRepository {
       .include("workingCity", (city) => city.select("id", "name", "country"))
       .first();
     return driver;
+  }
+
+  // Two status changes at once must each record the status they really replaced in audit_log.old_value.
+  async lockById(driverId: string, tx: Tx): Promise<void> {
+    const lock = this.db.raw.sql`SELECT id FROM public.drivers WHERE id = ${driverId}::uuid FOR NO KEY UPDATE`
+      .affectedCount()
+      .build();
+    await tx.execute(lock);
+  }
+
+  async findSummaryForAdmin(driverId: string, client: DbClient = this.db): Promise<AdminDriverRow | null> {
+    const driver = await client.orm.public.Driver.where({ id: driverId })
+      .where((d) => d.user.some((user) => user.deletedAt.isNull()))
+      .include("user", (user) => user.select("email", "phoneNumber", "accountStatus"))
+      .include("workingCity", (city) => city.select("id", "name", "country"))
+      .first();
+    return driver;
+  }
+
+  async setStatus(driverId: string, status: DriverStatus, client: DbClient = this.db): Promise<void> {
+    await client.orm.public.Driver.where({ id: driverId }).updateAndCount({ status, updatedAt: nowTimestamp() });
   }
 
   async findActiveVehicle(driverId: string, client: DbClient = this.db): Promise<DriverVehicleRow | null> {
