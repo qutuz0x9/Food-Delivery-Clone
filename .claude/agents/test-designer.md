@@ -24,7 +24,8 @@ Claude gives you:
   - Design stage `draft`: the path of the plan file.
   - From `feature-test` (an older feature without the note): the plan path and the user's list of cases.
   - Always: the vault feature folder and the note's file name (`02- Test Design.md` in build mode).
-- **`review`:** the level (`unit`, `integration` or `e2e`), the plan path (`.learning/plans/<slug>.md`), the
+- **`review`:** the level (`unit`, `integration` or `e2e`), the plan path (`01- (Plan) <Feature>.md` in the vault feature folder for a ship feature, else
+  `.learning/plans/<slug>.md`), the
   feature's test files and, when review mode already ran them, the real test output.
 - **`check`:** the plan path.
 

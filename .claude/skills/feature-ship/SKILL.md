@@ -53,7 +53,8 @@ These hold at every step, after `go` too:
 5. **The closest existing feature:** its code in every layer, and its tests. Mirror them.
 6. **The branch and the test database:** `git status`, `git branch --show-current`, and whether `db-test` is up
    (`docker compose -f compose.test.yaml ps`).
-7. **An existing plan** in `.learning/plans/<slug>.md`, or notes in the vault feature folder: build on them.
+7. **An existing plan:** `01- (Plan) <Feature>.md` in the vault feature folder (older features: `.learning/plans/<slug>.md`),
+   or other notes in that folder: build on them.
 
 Then make **your own design**, and keep it to yourself until step 2: the endpoint, every rule with its source, the
 flow, the errors (status and code), the data and any contract change, the validation, the transaction, the edge
@@ -85,8 +86,9 @@ source.
 
 ## 3. Plan
 
-Write it to `.learning/plans/<feature-slug>.md` (the folder the other skills read) and show it in chat. Keep it to
-one screen:
+Write it **once**, as `01- (Plan) <Feature>.md` in the feature's vault folder (`report.md` › "Where" names the folder;
+create it and its `00- Overview.md` now). Copy the frontmatter of the folder's other notes, and put the plan's
+`# Plan: <Feature>` heading after it. The other skills read the plan there. Keep it to one screen:
 
 ```markdown
 # Plan: <Feature>
@@ -125,8 +127,11 @@ Only the decisions the contract and the rules don't make. Leave it out when ther
 For a **change to an existing feature**, add `## Impact`: the existing behavior that changes, existing rows and
 whether the migration is safe for them, a change to the API that breaks clients, and the existing tests that change.
 
-End with: **Reply `go` to build, or tell me what to change.** Then stop. If the plan has questions or a contract
-change, the answer must come with the `go`.
+**Never repeat the plan in chat.** The chat message holds only: the plan's path, one line on what will be built, the
+critical topics by name, the contract change (if any), and **each question in full** with its options and your
+recommendation, so the user can answer in the terminal without opening the file. End with: **Reply `go` to build, or
+tell me what to change.** Then stop. If the plan has questions or a contract change, the answer must come with the
+`go`. When the user changes the plan, edit the vault file, never a second copy.
 
 ## 4. Build (after `go`)
 
