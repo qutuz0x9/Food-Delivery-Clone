@@ -40,26 +40,29 @@ the commands you ran, never from the plan.
      up)
 6. `## My flow vs the built flow`: only when the flow check ran. What I got right, what I missed and why it matters,
    with the same content as the chat.
-7. `## What changed`: a `txt` tree of the files, each marked **New** or **Edit**, with a few words on each. A second
+7. `## Critical topics`: only when the plan has some. One line per topic: what could go wrong, how the code
+   handles it, the proof (test name or "SQL experiment"), any accepted risk, and a link to its Explanations note. The
+   full explanation lives in that note, never here.
+8. `## What changed`: a `txt` tree of the files, each marked **New** or **Edit**, with a few words on each. A second
    tree for the files outside `src/` (spec, contract, migration).
-8. `## Decisions`: one bullet per decision: what was chosen, why, and the option that was not chosen. Include the
+9. `## Decisions`: one bullet per decision: what was chosen, why, and the option that was not chosen. Include the
    answers to the plan's questions.
-9. `## Code worth reading`: one `###` per file that holds a real decision (2–4 files), in the order a request runs. A
+10. `## Code worth reading`: one `###` per file that holds a real decision (2–4 files), in the order a request runs. A
    real excerpt of at most 10 lines, then 1–3 sentences on why it is built that way.
-10. `## Tests`:
+11. `## Tests`:
     - a table: level | kind | file | tests | result
     - case coverage: # | case | test (file › `it`)
     - the break check: rule broken | the test that caught it
     - **Not tested:** each case, and why that is safe. Include E2E when it was not added.
-11. `## Review findings`: what the self-review fixed, and the security review's findings with its report path: which
+12. `## Review findings`: what the self-review fixed, and the security review's findings with its report path: which
     were fixed, and the `P-NN` ids added to `00- Security Priorities.md` for the rest.
-12. `## Verify it yourself`: the commands and what each one must show, plus one request to try in Swagger UI
+13. `## Verify it yourself`: the commands and what each one must show, plus one request to try in Swagger UI
     (`http://localhost:3000/api-docs`).
-13. `## Risks and follow-ups`: what is still open, contract gaps the feature ran into, and work for later.
-14. `## Commit and PR draft`:
+14. `## Risks and follow-ups`: what is still open, contract gaps the feature ran into, and work for later.
+15. `## Commit and PR draft`:
     - a commit message in a `txt` fence: Conventional Commits `type(scope): summary`, with the scope taken from
       `git log`, and a body of 2–3 lines on **why**
     - a PR description: what, why, how it was tested (commands that exist in `package.json`), risks, and `Closes #n`
     - one line saying the user commits and opens the PR
 
-Keep it to about 150–250 lines. One fact goes in one place: never say the same thing in two sections.
+Keep it to about 150–250 lines; the critical topic notes don't count toward it. One fact goes in one place: never say the same thing in two sections.
