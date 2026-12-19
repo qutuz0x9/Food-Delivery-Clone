@@ -263,6 +263,8 @@ docs/api/paths/admin.yaml:
     - >-
       #/adminCities/post/requestBody/content/application~1json/examples/blankName/value/name
     - >-
+      #/adminCities/post/requestBody/content/application~1json/examples/nameTooLong/value/name
+    - >-
       #/adminCity/patch/requestBody/content/application~1json/examples/emptyBody/value
     - >-
       #/adminCity/patch/requestBody/content/application~1json/examples/isActiveWrongType/value/isActive

@@ -7,6 +7,7 @@ import { assertTestDatabase } from "../../../test/assert-test-database.js";
 import { keepTestData } from "../../../test/keep-test-data.js";
 import { AccountsService } from "../../auth/accounts.service.js";
 import { AuthRepository } from "../../auth/auth.repository.js";
+import type { AuditService } from "../../audit/index.js";
 import { CitiesRepository } from "../../cities/cities.repository.js";
 import { CitiesService } from "../../cities/cities.service.js";
 import { DriversRepository } from "../drivers.repository.js";
@@ -64,7 +65,7 @@ const setup = () => {
   const service = new DriversService(
     db,
     driversRepository,
-    new CitiesService(new CitiesRepository(db)),
+    new CitiesService(db, new CitiesRepository(db), {} as AuditService),
     new AccountsService(db, new AuthRepository(db), hasher),
   );
   return { service, driversRepository };

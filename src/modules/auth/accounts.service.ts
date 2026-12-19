@@ -34,6 +34,12 @@ export class AccountsService {
     if (!matches) throw new InvalidCurrentPasswordError();
   }
 
+  async findEmail(userId: string, client?: DbClient): Promise<string> {
+    const user = await this.authRepository.findUserById(userId, client);
+    if (!user) throw new InvalidAccessTokenError();
+    return user.email;
+  }
+
   async changePassword(userId: string, change: PasswordChange): Promise<void> {
     await this.verifyPassword(userId, change.currentPassword);
     const passwordHash = await this.hasher.hash(change.newPassword);

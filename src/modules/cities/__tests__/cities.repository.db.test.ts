@@ -3,6 +3,7 @@ import type { Varchar } from "@prisma/orm-postgres/target/codec-types";
 import { afterAll, describe, expect, it } from "vitest";
 import { db, type Tx } from "../../../prisma/db.js";
 import { withRollback } from "../../../test/with-rollback.js";
+import { CityAlreadyExistsError } from "../cities.errors.js";
 import { CitiesRepository } from "../cities.repository.js";
 
 const repository = new CitiesRepository(db);
@@ -73,6 +74,107 @@ describe("CitiesRepository (database)", () => {
     it("returns false for an unknown city id", async () => {
       await withRollback(async (tx) => {
         expect(await repository.isActive(randomUUID(), tx)).toBe(false);
+      });
+    });
+  });
+
+  describe("findAll", () => {
+    it("returns active and inactive cities", async () => {
+      await withRollback(async (tx) => {
+        const tag = randomUUID();
+        const activeId = await createCity(tx, `Active ${tag}`, "Egypt");
+        const inactiveId = await createCity(tx, `Inactive ${tag}`, "Egypt", false);
+
+        const ids = (await repository.findAll(tx)).map((city) => city.id);
+
+        expect(ids).toContain(activeId);
+        expect(ids).toContain(inactiveId);
+      });
+    });
+  });
+
+  describe("existsWithNameAndCountry", () => {
+    it("matches the name and the country without case", async () => {
+      await withRollback(async (tx) => {
+        const tag = randomUUID();
+        await createCity(tx, `City ${tag}`, "Egypt");
+
+        expect(await repository.existsWithNameAndCountry(`CITY ${tag.toUpperCase()}`, "egypt", null, tx)).toBe(true);
+      });
+    });
+
+    it("doesn't match the same name in another country", async () => {
+      await withRollback(async (tx) => {
+        const tag = randomUUID();
+        await createCity(tx, `City ${tag}`, "Egypt");
+
+        expect(await repository.existsWithNameAndCountry(`City ${tag}`, "Sudan", null, tx)).toBe(false);
+      });
+    });
+
+    it("treats % and _ as plain characters, not wildcards", async () => {
+      await withRollback(async (tx) => {
+        const tag = randomUUID();
+        await createCity(tx, `City ${tag}`, "Egypt");
+
+        expect(await repository.existsWithNameAndCountry("City %", "Egypt", null, tx)).toBe(false);
+        expect(await repository.existsWithNameAndCountry(`City ${tag.slice(0, -1)}_`, "Egypt", null, tx)).toBe(false);
+      });
+    });
+
+    it("ignores the excluded city, so a city can keep its own name", async () => {
+      await withRollback(async (tx) => {
+        const tag = randomUUID();
+        const id = await createCity(tx, `City ${tag}`, "Egypt");
+
+        expect(await repository.existsWithNameAndCountry(`city ${tag}`, "Egypt", id, tx)).toBe(false);
+      });
+    });
+  });
+
+  describe("create", () => {
+    it("inserts an active city with a generated id", async () => {
+      await withRollback(async (tx) => {
+        const name = `City ${randomUUID()}`;
+
+        const city = await repository.create({ name, country: "Egypt" }, tx);
+
+        expect(city).toMatchObject({ name, country: "Egypt", isActive: true });
+        expect(await repository.findById(city.id, tx)).not.toBeNull();
+      });
+    });
+
+    it("turns the same name and country into CityAlreadyExistsError", async () => {
+      await withRollback(async (tx) => {
+        const name = `City ${randomUUID()}`;
+        await createCity(tx, name, "Egypt");
+
+        await expect(repository.create({ name, country: "Egypt" }, tx)).rejects.toBeInstanceOf(CityAlreadyExistsError);
+      });
+    });
+  });
+
+  describe("update", () => {
+    it("changes only the sent fields of that city", async () => {
+      await withRollback(async (tx) => {
+        const tag = randomUUID();
+        const id = await createCity(tx, `City ${tag}`, "Egypt");
+        const otherId = await createCity(tx, `Other ${tag}`, "Egypt");
+
+        await repository.update(id, { isActive: false }, tx);
+
+        expect(await repository.findById(id, tx)).toMatchObject({ name: `City ${tag}`, isActive: false });
+        expect(await repository.findById(otherId, tx)).toMatchObject({ isActive: true });
+      });
+    });
+
+    it("turns a rename onto another city into CityAlreadyExistsError", async () => {
+      await withRollback(async (tx) => {
+        const tag = randomUUID();
+        await createCity(tx, `Taken ${tag}`, "Egypt");
+        const id = await createCity(tx, `City ${tag}`, "Egypt");
+
+        await expect(repository.update(id, { name: `Taken ${tag}` }, tx)).rejects.toBeInstanceOf(CityAlreadyExistsError);
       });
     });
   });

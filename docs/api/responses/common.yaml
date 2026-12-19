@@ -124,6 +124,13 @@ Conflict:
             message: The working city can't change while a delivery is in progress
             error:
               code: DRIVER_BUSY
+        cityAlreadyExists:
+          summary: A city with this name already exists in this country (compared without case)
+          value:
+            success: false
+            message: A city with this name already exists in this country
+            error:
+              code: CITY_ALREADY_EXISTS
         offerNoLongerAvailable:
           summary: The delivery request was accepted by another driver, withdrawn or expired
           value:
@@ -309,6 +316,13 @@ NotFound:
             message: Administrator profile not found
             error:
               code: ADMIN_NOT_FOUND
+        cityNotFound:
+          summary: No city with this id
+          value:
+            success: false
+            message: City not found
+            error:
+              code: CITY_NOT_FOUND
         resourceNotFound:
           summary: Generic resource not found
           value:
