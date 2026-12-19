@@ -1,10 +1,13 @@
 import { parseUtcTimestamp } from "../../common/timestamps.js";
 import type {
+  AdminRestaurantDetail,
+  AdminRestaurantSummary,
   BranchCity,
   BranchRow,
   RestaurantBranchResponse,
   RestaurantProfileResponse,
   RestaurantRow,
+  RestaurantAdminUser,
   RestaurantUser,
 } from "./restaurants.types.js";
 
@@ -44,5 +47,39 @@ export const toRestaurantProfileResponse = (
   ratingCount: restaurant.ratingCount ?? 0,
   branches,
   createdAt: toIsoString(restaurant.createdAt),
+  updatedAt: restaurant.updatedAt === null ? null : toIsoString(restaurant.updatedAt),
+});
+
+export const toAdminRestaurantSummary = (
+  restaurant: RestaurantRow,
+  user: RestaurantAdminUser,
+  branchCount: number,
+): AdminRestaurantSummary => ({
+  id: restaurant.id,
+  userId: restaurant.userId,
+  name: restaurant.name,
+  email: user.email,
+  phoneNumber: user.phoneNumber,
+  status: restaurant.status,
+  accountStatus: user.accountStatus,
+  branchCount,
+  ratingAverage: Number(restaurant.ratingAverage ?? 0),
+  ratingCount: restaurant.ratingCount ?? 0,
+  createdAt: toIsoString(restaurant.createdAt),
+});
+
+export const toAdminRestaurantDetail = (
+  restaurant: RestaurantRow,
+  user: RestaurantAdminUser,
+  branches: readonly RestaurantBranchResponse[],
+): AdminRestaurantDetail => ({
+  ...toAdminRestaurantSummary(restaurant, user, branches.length),
+  description: restaurant.description,
+  logoUrl: restaurant.logoUrl,
+  coverImageUrl: restaurant.coverImageUrl,
+  minimumOrderAmount: Number(restaurant.minimumOrderAmount ?? 0),
+  deliveryFee: Number(restaurant.deliveryFee ?? 0),
+  estimatedDeliveryTime: restaurant.estimatedDeliveryTime,
+  branches,
   updatedAt: restaurant.updatedAt === null ? null : toIsoString(restaurant.updatedAt),
 });

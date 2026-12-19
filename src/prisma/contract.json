@@ -5434,6 +5434,21 @@
               }
             },
             "relations": {
+              "branches": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "restaurantId"
+                  ]
+                },
+                "to": {
+                  "model": "RestaurantBranch",
+                  "namespace": "public"
+                }
+              },
               "user": {
                 "cardinality": "N:1",
                 "nullable": false,

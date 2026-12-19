@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { toRestaurantBranchResponse, toRestaurantProfileResponse } from "../restaurants.mapper.js";
+import {
+  toAdminRestaurantDetail,
+  toAdminRestaurantSummary,
+  toRestaurantBranchResponse,
+  toRestaurantProfileResponse,
+} from "../restaurants.mapper.js";
 import type { BranchCity, BranchRow, RestaurantRow } from "../restaurants.types.js";
 
 const restaurantRow = {
@@ -99,5 +104,56 @@ describe("toRestaurantProfileResponse", () => {
       ratingAverage: 0,
       ratingCount: 0,
     });
+  });
+});
+
+const owner = { email: "contact@nilegrill.example.com", phoneNumber: "+201234567890", accountStatus: "suspended" as const };
+
+describe("toAdminRestaurantSummary", () => {
+  it("lists every field by name, turns numerics into numbers and the timestamp into ISO", () => {
+    expect(toAdminRestaurantSummary(restaurantRow, owner, 4)).toStrictEqual({
+      id: "restaurant-1",
+      userId: "user-1",
+      name: "Nile Grill House",
+      email: "contact@nilegrill.example.com",
+      phoneNumber: "+201234567890",
+      status: "approved",
+      accountStatus: "suspended",
+      branchCount: 4,
+      ratingAverage: 4.5,
+      ratingCount: 128,
+      createdAt: "2026-12-17T10:00:00.000Z",
+    });
+  });
+
+  it("never copies other columns of the user it is given", () => {
+    const leakyUser = { ...owner, passwordHash: "scrypt$secret", normalizedEmail: "x" } as typeof owner;
+
+    expect(toAdminRestaurantSummary(restaurantRow, leakyUser, 0)).not.toHaveProperty("passwordHash");
+  });
+});
+
+describe("toAdminRestaurantDetail", () => {
+  it("adds the profile fields and counts the branches it is given", () => {
+    const branch = toRestaurantBranchResponse(branchRow, { id: "city-1", name: "Cairo", country: "Egypt" } as BranchCity);
+
+    const detail = toAdminRestaurantDetail(restaurantRow, owner, [branch]);
+
+    expect(detail).toMatchObject({
+      branchCount: 1,
+      description: "Grills.",
+      minimumOrderAmount: 100.5,
+      deliveryFee: 25,
+      estimatedDeliveryTime: 35,
+      updatedAt: "2026-12-18T09:30:00.000Z",
+    });
+    expect(detail.branches).toStrictEqual([branch]);
+    expect(Object.keys(detail).sort()).toEqual(
+      [
+        "accountStatus", "branchCount", "branches", "coverImageUrl", "createdAt", "deliveryFee", "description",
+        "email", "estimatedDeliveryTime", "id", "logoUrl", "minimumOrderAmount", "name", "phoneNumber",
+        "ratingAverage", "ratingCount", "status", "updatedAt", "userId",
+      ].sort(),
+    );
   });
 });

@@ -7,6 +7,9 @@ import { BranchCityNotAvailableError, RestaurantNotFoundError } from "../restaur
 import type { RestaurantsRepository } from "../restaurants.repository.js";
 import { RestaurantsService } from "../restaurants.service.js";
 import type {
+  AdminRestaurantDetailRow,
+  AdminRestaurantFilters,
+  AdminRestaurantRow,
   BranchRow,
   BranchWithCityRow,
   NewBranch,
@@ -53,6 +56,10 @@ const restaurantWithUser = {
   user: { email: "contact@nilegrill.example.com", phoneNumber: "+201234567890" },
 } as RestaurantWithUserRow;
 
+const adminUser = { email: "contact@nilegrill.example.com", phoneNumber: "+201234567890", accountStatus: "active" };
+
+const adminRow = { ...restaurantRow, user: adminUser, branches: 2 } as unknown as AdminRestaurantRow;
+
 const branchWithCity = { ...branchRow, city: { id: "city-1", name: "Cairo", country: "Egypt" } } as BranchWithCityRow;
 
 const branchResponse = {
@@ -96,6 +103,16 @@ const setup = () => {
     ),
     updateProfile: vi.fn(
       async (_userId: string, _changes: RestaurantProfileChanges, _client?: DbClient): Promise<void> => undefined,
+    ),
+    findForAdmin: vi.fn(
+      async (
+        _filters: AdminRestaurantFilters,
+        _page: { page: number; limit: number },
+      ): Promise<{ rows: AdminRestaurantRow[]; totalItems: number }> => ({ rows: [adminRow], totalItems: 41 }),
+    ),
+    findByIdForAdmin: vi.fn(
+      async (_restaurantId: string): Promise<AdminRestaurantDetailRow | null> =>
+        ({ ...restaurantRow, user: adminUser }) as unknown as AdminRestaurantDetailRow,
     ),
   };
   const cities = { isActive: vi.fn(async (_cityId: string): Promise<boolean> => true) };
@@ -347,6 +364,75 @@ describe("RestaurantsService", () => {
 
       await expect(service.updateProfile("user-1", { name: "New" })).rejects.toBeInstanceOf(RestaurantNotFoundError);
       expect(repository.updateProfile).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe("listForAdmin", () => {
+    it("passes the filters and the page apart, maps each row and builds the pagination", async () => {
+      const { service, repository } = setup();
+
+      const result = await service.listForAdmin({ page: 3, limit: 20, status: "pending", search: "nile" });
+
+      expect(repository.findForAdmin).toHaveBeenCalledExactlyOnceWith(
+        { status: "pending", search: "nile" },
+        { page: 3, limit: 20 },
+      );
+      expect(result).toStrictEqual({
+        items: [
+          {
+            id: "restaurant-1",
+            userId: "user-1",
+            name: "Nile Grill House",
+            email: "contact@nilegrill.example.com",
+            phoneNumber: "+201234567890",
+            status: "pending",
+            accountStatus: "active",
+            branchCount: 2,
+            ratingAverage: 0,
+            ratingCount: 0,
+            createdAt: "2026-12-17T10:00:00.000Z",
+          },
+        ],
+        pagination: { page: 3, limit: 20, totalItems: 41, totalPages: 3 },
+      });
+    });
+
+    it("returns an empty page with the real total past the end", async () => {
+      const { service, repository } = setup();
+      repository.findForAdmin.mockResolvedValue({ rows: [], totalItems: 5 });
+
+      expect(await service.listForAdmin({ page: 9, limit: 20 })).toStrictEqual({
+        items: [],
+        pagination: { page: 9, limit: 20, totalItems: 5, totalPages: 1 },
+      });
+    });
+  });
+
+  describe("getForAdmin", () => {
+    it("returns the restaurant with every branch and the owner's account status", async () => {
+      const { service, repository } = setup();
+
+      const result = await service.getForAdmin("restaurant-1");
+
+      expect(repository.findBranches).toHaveBeenCalledExactlyOnceWith("restaurant-1");
+      expect(result).toMatchObject({ id: "restaurant-1", accountStatus: "active", branchCount: 1 });
+      expect(result.branches).toStrictEqual([branchResponse]);
+    });
+
+    it("throws RestaurantNotFoundError when the restaurant comes without its user", async () => {
+      const { service, repository } = setup();
+      repository.findByIdForAdmin.mockResolvedValue({ ...restaurantRow, user: null } as unknown as AdminRestaurantDetailRow);
+
+      await expect(service.getForAdmin("restaurant-1")).rejects.toBeInstanceOf(RestaurantNotFoundError);
+      expect(repository.findBranches).not.toHaveBeenCalled();
+    });
+
+    it("throws RestaurantNotFoundError and reads no branches for an unknown or deleted restaurant", async () => {
+      const { service, repository } = setup();
+      repository.findByIdForAdmin.mockResolvedValue(null);
+
+      await expect(service.getForAdmin("restaurant-9")).rejects.toBeInstanceOf(RestaurantNotFoundError);
+      expect(repository.findBranches).not.toHaveBeenCalled();
     });
   });
 });

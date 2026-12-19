@@ -3,10 +3,12 @@ import { createRateLimiter } from "../../middlewares/rate-limit.js";
 import { db } from "../../prisma/db.js";
 import { accountsService, restaurantRefreshCookie } from "../auth/accounts.module.js";
 import { citiesService } from "../cities/index.js";
+import { AdminRestaurantsController } from "./controllers/admin.controller.js";
 import { RestaurantProfileController } from "./controllers/restaurant.controller.js";
 import { PublicRestaurantsController } from "./controllers/public.controller.js";
 import { RestaurantsRepository } from "./restaurants.repository.js";
 import { RestaurantsService } from "./restaurants.service.js";
+import { buildAdminRestaurantsRouter } from "./routes/admin.routes.js";
 import { buildCuisinesRouter } from "./routes/public.routes.js";
 import { buildRestaurantRouter } from "./routes/restaurant.routes.js";
 
@@ -32,3 +34,5 @@ export const restaurantRouter = buildRestaurantRouter(
   updateProfileLimiter,
   changePasswordLimiter,
 );
+
+export const adminRestaurantsRouter = buildAdminRestaurantsRouter(new AdminRestaurantsController(restaurantsService));

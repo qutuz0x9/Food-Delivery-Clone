@@ -243,7 +243,8 @@ model Restaurant {
   createdAt              TimestampString(6)       @default(now()) @map("created_at")
   updatedAt              TimestampString(6)?      @map("updated_at")
 
-  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  user     User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  branches RestaurantBranch[]
 
   @@check(expression: "minimum_order_amount >= 0 AND delivery_fee >= 0", name: "restaurants_amounts_non_negative")
   @@check(expression: "rating_average BETWEEN 0 AND 5 AND rating_count >= 0", name: "restaurants_rating_cache_valid")

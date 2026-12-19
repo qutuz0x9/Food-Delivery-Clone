@@ -1189,8 +1189,21 @@ adminRestaurants:
     summary: List and search restaurants
 
     description: |
-      Returns a paginated list of restaurants, newest first. Deleted restaurants are not listed. Use
+      Returns a paginated list of restaurants in every approval status, newest first (then by id, so the order is
+      stable when two restaurants were created at the same moment). Deleted restaurants are not listed. Use
       `status=pending` to find registrations waiting for approval.
+
+      The filters are optional and combine with AND. `search` is trimmed, 1 to 100 characters, and matches the
+      restaurant name or the owner's login email without case, as plain text (`%` and `_` are not wildcards).
+      `cityId` keeps restaurants that have at least one branch in that city, active or not.
+
+      A query value that isn't valid (`page=abc`, `limit=1000`, an unknown `status`) answers `400`; unknown query keys
+      are ignored. A page past the end answers `200` with an empty list and the real `totalItems`. The list and its
+      total are two reads, so while restaurants register the next page can repeat a row, and `totalItems` can differ
+      by one.
+
+      The response holds the owner's email, phone number and account status, and never the password hash or any
+      token.
 
     operationId: listAdminRestaurants
 
@@ -1201,10 +1214,12 @@ adminRestaurants:
       - name: search
         in: query
         required: false
-        description: Free-text search on restaurant name or login email.
+        description: Text to find in the restaurant name or the owner's login email, without case. Trimmed.
         schema:
           type: string
-        example: john
+          minLength: 1
+          maxLength: 100
+        example: nile
       - name: status
         in: query
         required: false
@@ -1226,7 +1241,7 @@ adminRestaurants:
       - name: cityId
         in: query
         required: false
-        description: Only restaurants with a branch in this city.
+        description: Only restaurants with at least one branch in this city, active or not.
         schema:
           type: string
           format: uuid
@@ -1310,8 +1325,9 @@ adminRestaurant:
     summary: View a restaurant
 
     description: |
-      Returns a restaurant's profile, approval state, account state and all of its branches, active or
-      not.
+      Returns a restaurant's profile, approval state, the owner's account state and all of its branches, active or
+      not, oldest first. `branchCount` counts every branch. A deleted or unknown restaurant answers
+      `404 RESTAURANT_NOT_FOUND`; a `restaurantId` that isn't a UUID answers `400`.
 
     operationId: getAdminRestaurant
 
@@ -1363,6 +1379,9 @@ adminRestaurant:
                       createdAt: "2023-11-10T08:00:00.000Z"
                       updatedAt: null
                   updatedAt: "2024-02-01T09:00:00.000Z"
+
+      "400":
+        $ref: "../responses/common.yaml#/ValidationError"
 
       "401":
         $ref: "../responses/common.yaml#/Unauthorized"

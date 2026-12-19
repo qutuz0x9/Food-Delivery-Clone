@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Scalars } from "@prisma/orm-postgres/family-contract/types";
+import { exactPattern } from "../../common/like-pattern.js";
 import type { Models } from "../../prisma/contract.d.js";
 import type { Db, DbClient, Tx } from "../../prisma/db.js";
 import { CityAlreadyExistsError } from "./cities.errors.js";
@@ -9,8 +10,6 @@ export type CityRow = Scalars<Models.public_City>;
 
 type CityName = CityRow["name"];
 
-// ILIKE treats % and _ as wildcards: escape them so the lookup is a plain case-insensitive equality.
-const exactPattern = (value: string): string => value.replace(/[\\%_]/g, (char) => `\\${char}`);
 
 const isDuplicateCity = (error: unknown): boolean => {
   if (typeof error !== "object" || error === null) return false;
