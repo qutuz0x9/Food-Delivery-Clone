@@ -74,7 +74,7 @@ const setup = () => {
       accountsService,
     ),
     new RestaurantsService(db, restaurantsRepository, citiesService, accountsService),
-    new AdminsService(new AdminsRepository(db)),
+    new AdminsService(db, new AdminsRepository(db), accountsService),
     new PasswordHasher(),
     new TokenService({ accessSecret: "test-access-secret-at-least-32-chars!!", accessTtlSeconds: 900, refreshTtlDays: 7 }),
   );

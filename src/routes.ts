@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { requireRole } from "./middlewares/require-role.js";
+import { adminRouter } from "./modules/admins/admins.module.js";
 import { authRouter, restaurantAuthRouter } from "./modules/auth/auth.module.js";
 import { authenticate, ROLE_NAMES } from "./modules/auth/index.js";
 import { citiesRouter } from "./modules/cities/cities.module.js";
@@ -17,6 +18,7 @@ apiRouter.use("/restaurants/me", authenticate, requireRole(ROLE_NAMES.restaurant
 // Guarded here, not in the customers module: auth.module imports customers, so the reverse import would be circular.
 apiRouter.use("/customers", authenticate, requireRole(ROLE_NAMES.customer), customersRouter);
 apiRouter.use("/driver", authenticate, requireRole(ROLE_NAMES.driver), driversRouter);
+apiRouter.use("/admin/me", authenticate, requireRole(ROLE_NAMES.admin), adminRouter);
 apiRouter.use("/cities", citiesRouter);
 apiRouter.use("/payment-methods", paymentMethodsRouter);
 apiRouter.use("/cuisines", cuisinesRouter);

@@ -295,6 +295,20 @@ NotFound:
             message: Driver profile not found
             error:
               code: DRIVER_NOT_FOUND
+        restaurantProfileNotFound:
+          summary: No restaurant profile for the authenticated user
+          value:
+            success: false
+            message: Restaurant profile not found
+            error:
+              code: RESTAURANT_NOT_FOUND
+        adminProfileNotFound:
+          summary: No administrator profile for the authenticated user
+          value:
+            success: false
+            message: Administrator profile not found
+            error:
+              code: ADMIN_NOT_FOUND
         resourceNotFound:
           summary: Generic resource not found
           value:

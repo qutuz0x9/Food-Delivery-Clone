@@ -264,6 +264,8 @@ ChangePasswordAdminRequest:
     currentPassword:
       type: string
       format: password
+      minLength: 1
+      maxLength: 128
       description: The administrator's current password.
       example: StrongPassword123!
 
@@ -271,14 +273,14 @@ ChangePasswordAdminRequest:
       type: string
       format: password
       minLength: 8
-      description: New account password.
+      maxLength: 128
+      description: New account password. Must differ from the current one.
       example: NewStrongPassword123!
 
     confirmPassword:
       type: string
       format: password
-      minLength: 8
-      description: Must match `newPassword` exactly.
+      description: Must match `newPassword` exactly (`400` on `confirmPassword` otherwise), so it has the same length limits.
       example: NewStrongPassword123!
 
 ChangePasswordAdminResponse:
@@ -326,30 +328,50 @@ GetAdminProfileResponse:
 UpdateAdminProfileRequest:
   type: object
   minProperties: 1
+  description: At least one field other than `currentPassword`.
   properties:
     firstName:
       type: string
       minLength: 1
-      description: First name.
+      maxLength: 100
+      description: First name. Trimmed; no invisible characters.
       example: Sara
 
     lastName:
       type: string
       minLength: 1
-      description: Last name.
+      maxLength: 100
+      description: Last name. Trimmed; no invisible characters.
       example: Mostafa
+
+    email:
+      type: string
+      format: email
+      maxLength: 254
+      description: Login email of the user account. Must stay unique across all accounts (compared without case). Needs `currentPassword`.
+      example: sara.m@example.com
 
     phoneNumber:
       type: string
-      description: Phone number. Must stay unique across all accounts.
+      pattern: '^\+[1-9]\d{7,14}$'
+      description: Phone number in E.164 format. Must stay unique across all accounts. Needs `currentPassword`.
       example: "+201112223334"
 
     profileImageUrl:
       type: string
       format: uri
+      maxLength: 2048
       nullable: true
-      description: Profile picture URL.
+      description: Profile picture URL (http or https). `null` clears it.
       example: https://cdn.example.com/admins/sara.jpg
+
+    currentPassword:
+      type: string
+      format: password
+      minLength: 1
+      maxLength: 128
+      description: Required when `email` or `phoneNumber` is sent.
+      example: StrongPassword123!
 
 UpdateAdminProfileResponse:
   type: object

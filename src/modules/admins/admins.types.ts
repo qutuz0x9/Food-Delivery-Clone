@@ -18,3 +18,9 @@ export interface AdminProfileResponse {
   readonly createdAt: string;
   readonly updatedAt: string | null;
 }
+
+export interface AdminProfileChanges {
+  readonly firstName?: string;
+  readonly lastName?: string;
+  readonly profileImageUrl?: string | null;
+}
