@@ -7,7 +7,7 @@ state, find the windows, then prove or rate each one.
 
 ### Read (silently)
 
-1. **The feature:** its plan (`.learning/plans/<slug>.md`), its vault folder (`notes.md`, "Where"), above all the Logic
+1. **The feature:** its plan (`01- (Plan) <Feature>.md` in the vault folder for a ship feature, else `.learning/plans/<slug>.md`), its vault folder (`notes.md`, "Where"), above all the Logic
    & Flow note's `## Two requests at once` section, and its race note if one exists (continue it, don't start over).
 2. **The code, in the order a request runs:** routes → controller → service → repository. Note every read, every check
    and every write, and whether it runs inside `db.transaction` with `tx`.

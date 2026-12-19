@@ -11,7 +11,8 @@ user's time. It creates no test.
 
 Do this silently, then tell the user in 2–3 lines what you found.
 
-1. **The plan:** `.learning/plans/<feature-slug>.md`. Sections 2 (errors), 3 (rules, decisions), 6, 7, 8 (edge cases)
+1. **The plan:** `.learning/plans/<feature-slug>.md`, or for a feature built in ship mode `01- (Plan) <Feature>.md` in
+   its vault folder. Sections 2 (errors), 3 (rules, decisions), 6, 7, 8 (edge cases)
    and 9 (approval tests).
 2. **The Test Design note** in the vault feature folder, if it exists: the agreed cases.
 3. **The code** of the feature, all layers, and its existing tests. Run `npm test` and keep the real counts. Run
@@ -76,7 +77,7 @@ map.
 
 ### Write the map
 
-Append to `.learning/plans/<feature-slug>.md`:
+Append to the plan file found in step 1 (the vault plan for a ship feature, else `.learning/plans/<feature-slug>.md`):
 
 ```markdown
 ## 12. Tests (feature-test)

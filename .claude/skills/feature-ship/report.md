@@ -19,7 +19,9 @@ the commands you ran, never from the plan.
     ("00- Overview.md"), with
     no "My pieces" section. If it exists, update only its status (`shipped, not merged`), the notes table, the
     timeline, what's next and the decisions.
-  - `NN- (Ship) <Feature> Report.md`: the report below.
+  - `NN- (Ship) <Feature> Report.md`: the report below. `01` is the plan (written at step 3), so the report is `02`
+    and the security review `03`.
+  - The Overview's notes table lists the plan, the report, the security review and the critical topic notes.
 - **Format:** follow "Format (all feature notes)" and "Mermaid rules" in `.claude/skills/feature-build/notes.md`. Use
   `type/concept`
   and the sibling notes' `topic/` tags.
