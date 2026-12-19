@@ -8,10 +8,14 @@ type UserRow = Scalars<Models.identity_User>;
 type CityRow = Scalars<Models.public_City>;
 
 export type RestaurantUser = Pick<UserRow, "email" | "phoneNumber">;
+export type RestaurantAdminUser = Pick<UserRow, "email" | "phoneNumber" | "accountStatus">;
+export type AccountStatus = UserRow["accountStatus"];
 export type BranchCity = Pick<CityRow, "id" | "name" | "country">;
 
 export type RestaurantWithUserRow = RestaurantRow & { readonly user: RestaurantUser | null };
 export type BranchWithCityRow = BranchRow & { readonly city: BranchCity | null };
+export type AdminRestaurantRow = RestaurantRow & { readonly user: RestaurantAdminUser | null; readonly branches: number };
+export type AdminRestaurantDetailRow = RestaurantRow & { readonly user: RestaurantAdminUser | null };
 
 export const RESTAURANT_STATUSES = { pending: "pending", approved: "approved", rejected: "rejected" } as const;
 
@@ -80,4 +84,36 @@ export interface RestaurantProfileResponse {
 export interface RegisteredRestaurantResponse {
   readonly restaurant: Pick<RestaurantProfileResponse, "id" | "name" | "email" | "phoneNumber" | "status" | "createdAt">;
   readonly branch: RestaurantBranchResponse;
+}
+
+export interface AdminRestaurantFilters {
+  readonly search?: string | undefined;
+  readonly status?: NonNullable<RestaurantRow["status"]> | undefined;
+  readonly accountStatus?: UserRow["accountStatus"] | undefined;
+  readonly cityId?: string | undefined;
+}
+
+export interface AdminRestaurantSummary {
+  readonly id: string;
+  readonly userId: string;
+  readonly name: string;
+  readonly email: string;
+  readonly phoneNumber: string;
+  readonly status: RestaurantRow["status"];
+  readonly accountStatus: UserRow["accountStatus"];
+  readonly branchCount: number;
+  readonly ratingAverage: number;
+  readonly ratingCount: number;
+  readonly createdAt: string;
+}
+
+export interface AdminRestaurantDetail extends AdminRestaurantSummary {
+  readonly description: string | null;
+  readonly logoUrl: string | null;
+  readonly coverImageUrl: string | null;
+  readonly minimumOrderAmount: number;
+  readonly deliveryFee: number;
+  readonly estimatedDeliveryTime: number | null;
+  readonly branches: readonly RestaurantBranchResponse[];
+  readonly updatedAt: string | null;
 }

@@ -2476,8 +2476,9 @@ export namespace Models {
     ratingCount: CodecTypes['pg/int4@1']['output'] | null;
     createdAt: TimestampString<6>;
     updatedAt: TimestampString<6> | null;
+    branches: public_RestaurantBranch[];
     user: identity_User;
-    readonly [RelationKeys]?: 'user';
+    readonly [RelationKeys]?: 'branches' | 'user';
   };
   export type public_MenuCategory = {
     id: CodecTypes['pg/uuid@1']['output'];
@@ -10346,6 +10347,17 @@ type ContractBase = Omit<
               };
             };
             readonly relations: {
+              readonly branches: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'RestaurantBranch';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['restaurantId'];
+                };
+              };
               readonly user: {
                 readonly to: {
                   readonly namespace: 'identity' & NamespaceId;

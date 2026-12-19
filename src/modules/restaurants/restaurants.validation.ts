@@ -1,5 +1,7 @@
 import { z } from "zod";
+import { paginationQuerySchema } from "../../common/pagination.js";
 import { CONTROL_OR_FORMAT_CHARACTER, E164_PHONE } from "../customers/customers.validation.js";
+import { RESTAURANT_STATUSES, type AccountStatus } from "./restaurants.types.js";
 
 export const plainText = (label: string, max: number) =>
   z
@@ -72,3 +74,29 @@ export const updateRestaurantProfileSchema = z
     { error: "Current password is required to change the email or phone number", path: ["currentPassword"] },
   );
 export type UpdateRestaurantProfileInput = z.infer<typeof updateRestaurantProfileSchema>;
+
+// Checked against the contract's account_status enum, so a renamed or removed value fails to compile.
+const ACCOUNT_STATUSES = {
+  active: "active",
+  inactive: "inactive",
+  locked: "locked",
+  suspended: "suspended",
+} as const satisfies Record<string, AccountStatus>;
+
+export const adminRestaurantListQuerySchema = paginationQuerySchema.extend({
+  search: z
+    .string("Search must be text")
+    .trim()
+    .min(1, "Search must not be empty")
+    .max(100, "Search must be at most 100 characters")
+    .optional(),
+  status: z.enum(RESTAURANT_STATUSES, "Status must be pending, approved or rejected").optional(),
+  accountStatus: z.enum(ACCOUNT_STATUSES, "Account status must be active, inactive, locked or suspended").optional(),
+  cityId: z.uuid("City id must be a valid UUID").optional(),
+});
+export type AdminRestaurantListQuery = z.infer<typeof adminRestaurantListQuerySchema>;
+
+export const restaurantParamsSchema = z.object({
+  restaurantId: z.uuid("Restaurant id must be a valid UUID"),
+});
+export type RestaurantParams = z.infer<typeof restaurantParamsSchema>;

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { updateRestaurantProfileSchema } from "../restaurants.validation.js";
+import {
+  adminRestaurantListQuerySchema,
+  restaurantParamsSchema,
+  updateRestaurantProfileSchema,
+} from "../restaurants.validation.js";
 
 const failedFields = (body: unknown): string[] => {
   const result = updateRestaurantProfileSchema.safeParse(body);
@@ -121,5 +125,55 @@ describe("updateRestaurantProfileSchema", () => {
     expect(failedFields({ estimatedDeliveryTime: 2_147_483_648 })).toEqual(["estimatedDeliveryTime"]);
     expect(failedFields({ estimatedDeliveryTime: 30.5 })).toEqual(["estimatedDeliveryTime"]);
     expect(failedFields({ estimatedDeliveryTime: null })).toEqual(["estimatedDeliveryTime"]);
+  });
+});
+
+const queryFields = (query: unknown): string[] => {
+  const result = adminRestaurantListQuerySchema.safeParse(query);
+  return result.success ? [] : [...new Set(result.error.issues.map((issue) => issue.path.join(".")))];
+};
+
+describe("adminRestaurantListQuerySchema", () => {
+  it("defaults the page and limit, trims the search and drops unknown keys", () => {
+    expect(adminRestaurantListQuerySchema.parse({ search: "  nile  ", sort: "name" })).toStrictEqual({
+      page: 1,
+      limit: 20,
+      search: "nile",
+    });
+  });
+
+  it.each(["pending", "approved", "rejected"])("accepts status %s", (status) => {
+    expect(queryFields({ status })).toEqual([]);
+  });
+
+  it.each(["active", "inactive", "locked", "suspended"])("accepts accountStatus %s", (accountStatus) => {
+    expect(queryFields({ accountStatus })).toEqual([]);
+  });
+
+  it.each([
+    ["status", "deleted"],
+    ["accountStatus", "banned"],
+    ["cityId", "cairo"],
+    ["page", "abc"],
+    ["limit", "1000"],
+  ])("rejects %s=%s", (field, value) => {
+    expect(queryFields({ [field]: value })).toEqual([field]);
+  });
+
+  it("accepts a 100-character search and rejects 101 characters or only spaces", () => {
+    expect(queryFields({ search: "a".repeat(100) })).toEqual([]);
+    expect(queryFields({ search: "a".repeat(101) })).toEqual(["search"]);
+    expect(queryFields({ search: "   " })).toEqual(["search"]);
+  });
+
+  it("rejects a repeated query key, which Express turns into an array", () => {
+    expect(queryFields({ status: ["pending", "approved"] })).toEqual(["status"]);
+  });
+});
+
+describe("restaurantParamsSchema", () => {
+  it("accepts a UUID and rejects anything else", () => {
+    expect(restaurantParamsSchema.safeParse({ restaurantId: "4f5e6d7c-8b9a-4c1d-9e2f-3a4b5c6d7e8f" }).success).toBe(true);
+    expect(restaurantParamsSchema.safeParse({ restaurantId: "42" }).success).toBe(false);
   });
 });

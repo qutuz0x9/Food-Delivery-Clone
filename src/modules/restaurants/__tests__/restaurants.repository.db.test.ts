@@ -261,3 +261,239 @@ describe("RestaurantsRepository (database)", () => {
     });
   });
 });
+
+interface AdminRestaurantSetup {
+  readonly tag: string;
+  readonly name?: string;
+  readonly email?: string;
+  readonly status?: "pending" | "approved" | "rejected";
+  readonly accountStatus?: "active" | "inactive" | "locked" | "suspended";
+  readonly deleted?: boolean;
+  readonly createdAt?: string;
+  readonly branchCityIds?: readonly string[];
+}
+
+const createAdminRestaurant = async (tx: Tx, setup: AdminRestaurantSetup): Promise<string> => {
+  const userId = randomUUID();
+  const email = setup.email ?? `owner-${userId}@example.com`;
+  await tx.orm.identity.User.create({
+    id: userId,
+    email,
+    normalizedEmail: email.toLowerCase(),
+    passwordHash: "scrypt$salt$hash",
+    phoneNumber: `+2012${Math.floor(Math.random() * 1e8).toString().padStart(8, "0")}`,
+    accountStatus: setup.accountStatus ?? "active",
+    deletedAt: setup.deleted ? (new Date().toISOString() as TimestampString<6>) : null,
+  });
+  const restaurantId = randomUUID();
+  await tx.orm.public.Restaurant.create({
+    id: restaurantId,
+    userId,
+    name: `${setup.name ?? "Restaurant"} ${setup.tag}` as Varchar<150>,
+    status: setup.status ?? "approved",
+    ...(setup.createdAt === undefined ? {} : { createdAt: setup.createdAt as TimestampString<6> }),
+  });
+  for (const [index, cityId] of (setup.branchCityIds ?? []).entries()) {
+    await tx.orm.public.RestaurantBranch.create({
+      id: randomUUID(),
+      restaurantId,
+      cityId,
+      label: `Branch ${index}` as Varchar<100>,
+      street: "1 Test Street",
+      latitude: "30.044420" as Numeric<9, 6>,
+      longitude: "31.235712" as Numeric<9, 6>,
+      isActive: index === 0,
+    });
+  }
+  return restaurantId;
+};
+
+const firstPage = { page: 1, limit: 100 };
+
+describe("RestaurantsRepository admin queries (database)", () => {
+  describe("findForAdmin", () => {
+    it("lists every approval status and leaves out deleted restaurants", async () => {
+      await withRollback(async (tx) => {
+        const tag = randomUUID();
+        const pending = await createAdminRestaurant(tx, { tag, status: "pending" });
+        const approved = await createAdminRestaurant(tx, { tag, status: "approved" });
+        const rejected = await createAdminRestaurant(tx, { tag, status: "rejected" });
+        const deleted = await createAdminRestaurant(tx, { tag, deleted: true });
+
+        const { rows, totalItems } = await repository.findForAdmin({ search: tag }, firstPage, tx);
+
+        expect(rows.map((row) => row.id).sort()).toEqual([pending, approved, rejected].sort());
+        expect(rows.map((row) => row.id)).not.toContain(deleted);
+        expect(totalItems).toBe(3);
+      });
+    });
+
+    it.each(["pending", "approved", "rejected"] as const)("filters by status %s", async (status) => {
+      await withRollback(async (tx) => {
+        const tag = randomUUID();
+        const match = await createAdminRestaurant(tx, { tag, status });
+        await createAdminRestaurant(tx, { tag, status: status === "pending" ? "approved" : "pending" });
+
+        const { rows, totalItems } = await repository.findForAdmin({ search: tag, status }, firstPage, tx);
+
+        expect(rows.map((row) => row.id)).toEqual([match]);
+        expect(totalItems).toBe(1);
+      });
+    });
+
+    it("filters by the owner's account status", async () => {
+      await withRollback(async (tx) => {
+        const tag = randomUUID();
+        const suspended = await createAdminRestaurant(tx, { tag, accountStatus: "suspended" });
+        await createAdminRestaurant(tx, { tag, accountStatus: "active" });
+
+        const { rows } = await repository.findForAdmin({ search: tag, accountStatus: "suspended" }, firstPage, tx);
+
+        expect(rows.map((row) => row.id)).toEqual([suspended]);
+      });
+    });
+
+    it("filters by a city where the restaurant has any branch, active or not", async () => {
+      await withRollback(async (tx) => {
+        const tag = randomUUID();
+        const cairo = await createCity(tx);
+        const giza = await createCity(tx);
+        const activeInCairo = await createAdminRestaurant(tx, { tag, branchCityIds: [cairo] });
+        const inactiveInCairo = await createAdminRestaurant(tx, { tag, branchCityIds: [giza, cairo] });
+        await createAdminRestaurant(tx, { tag, branchCityIds: [giza] });
+        await createAdminRestaurant(tx, { tag });
+
+        const { rows, totalItems } = await repository.findForAdmin({ search: tag, cityId: cairo }, firstPage, tx);
+
+        expect(rows.map((row) => row.id).sort()).toEqual([activeInCairo, inactiveInCairo].sort());
+        expect(totalItems).toBe(2);
+      });
+    });
+
+    it("searches the name and the login email without case", async () => {
+      await withRollback(async (tx) => {
+        const tag = randomUUID();
+        const byName = await createAdminRestaurant(tx, { tag, name: "Nile Grill" });
+        const byEmail = await createAdminRestaurant(tx, { tag: randomUUID(), email: `Owner-${tag}@Example.com` });
+        await createAdminRestaurant(tx, { tag: randomUUID() });
+
+        const { rows } = await repository.findForAdmin({ search: tag.toUpperCase() }, firstPage, tx);
+
+        expect(rows.map((row) => row.id).sort()).toEqual([byName, byEmail].sort());
+      });
+    });
+
+    it("treats % and _ in the search as plain characters", async () => {
+      await withRollback(async (tx) => {
+        const tag = randomUUID();
+        const literal = await createAdminRestaurant(tx, { tag, name: "100% Halal" });
+        await createAdminRestaurant(tx, { tag, name: "100 Halal" });
+
+        const percent = await repository.findForAdmin({ search: `100% Halal ${tag}` }, firstPage, tx);
+        const underscore = await repository.findForAdmin({ search: `100_Halal ${tag}` }, firstPage, tx);
+
+        expect(percent.rows.map((row) => row.id)).toEqual([literal]);
+        expect(underscore.rows).toEqual([]);
+      });
+    });
+
+    it("combines filters with AND", async () => {
+      await withRollback(async (tx) => {
+        const tag = randomUUID();
+        const match = await createAdminRestaurant(tx, { tag, status: "pending", accountStatus: "active" });
+        await createAdminRestaurant(tx, { tag, status: "pending", accountStatus: "locked" });
+        await createAdminRestaurant(tx, { tag, status: "approved", accountStatus: "active" });
+
+        const { rows } = await repository.findForAdmin(
+          { search: tag, status: "pending", accountStatus: "active" },
+          firstPage,
+          tx,
+        );
+
+        expect(rows.map((row) => row.id)).toEqual([match]);
+      });
+    });
+
+    it("counts every branch and reads only the email, phone and account status of the owner", async () => {
+      await withRollback(async (tx) => {
+        const tag = randomUUID();
+        const city = await createCity(tx);
+        await createAdminRestaurant(tx, { tag, branchCityIds: [city, city, city] });
+
+        const { rows } = await repository.findForAdmin({ search: tag }, firstPage, tx);
+
+        expect(rows[0]?.branches).toBe(3);
+        expect(Object.keys(rows[0]?.user ?? {}).sort()).toEqual(["accountStatus", "email", "phoneNumber"]);
+      });
+    });
+
+    it("sorts newest first", async () => {
+      await withRollback(async (tx) => {
+        const tag = randomUUID();
+        const older = await createAdminRestaurant(tx, { tag, createdAt: "2026-01-01T00:00:00.000Z" });
+        const newer = await createAdminRestaurant(tx, { tag, createdAt: "2026-06-01T00:00:00.000Z" });
+
+        const { rows } = await repository.findForAdmin({ search: tag }, firstPage, tx);
+
+        expect(rows.map((row) => row.id)).toEqual([newer, older]);
+      });
+    });
+
+    it("pages through restaurants created at the same moment with each one exactly once", async () => {
+      await withRollback(async (tx) => {
+        const tag = randomUUID();
+        const sameMoment = "2026-03-01T10:00:00.000Z";
+        const ids: string[] = [];
+        for (let index = 0; index < 7; index += 1) {
+          ids.push(await createAdminRestaurant(tx, { tag, createdAt: sameMoment }));
+        }
+
+        const seen: string[] = [];
+        for (const page of [1, 2, 3]) {
+          const { rows, totalItems } = await repository.findForAdmin({ search: tag }, { page, limit: 3 }, tx);
+          expect(totalItems).toBe(7);
+          seen.push(...rows.map((row) => row.id));
+        }
+
+        expect(seen).toHaveLength(7);
+        expect([...seen].sort()).toEqual([...ids].sort());
+        expect(seen).toEqual([...ids].sort().reverse());
+      });
+    });
+
+    it("answers an empty page past the end, with the real total", async () => {
+      await withRollback(async (tx) => {
+        const tag = randomUUID();
+        await createAdminRestaurant(tx, { tag });
+
+        const { rows, totalItems } = await repository.findForAdmin({ search: tag }, { page: 5, limit: 20 }, tx);
+
+        expect(rows).toEqual([]);
+        expect(totalItems).toBe(1);
+      });
+    });
+  });
+
+  describe("findByIdForAdmin", () => {
+    it("returns the restaurant with only the owner's email, phone and account status", async () => {
+      await withRollback(async (tx) => {
+        const id = await createAdminRestaurant(tx, { tag: randomUUID(), accountStatus: "locked" });
+
+        const found = await repository.findByIdForAdmin(id, tx);
+
+        expect(found?.id).toBe(id);
+        expect(found?.user).toMatchObject({ accountStatus: "locked" });
+        expect(Object.keys(found?.user ?? {}).sort()).toEqual(["accountStatus", "email", "phoneNumber"]);
+      });
+    });
+
+    it("returns null for an unknown id and for a deleted restaurant", async () => {
+      await withRollback(async (tx) => {
+        const deleted = await createAdminRestaurant(tx, { tag: randomUUID(), deleted: true });
+
+        expect(await repository.findByIdForAdmin(randomUUID(), tx)).toBeNull();
+        expect(await repository.findByIdForAdmin(deleted, tx)).toBeNull();
+      });
+    });
+  });
+});

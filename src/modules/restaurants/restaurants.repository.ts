@@ -1,9 +1,15 @@
 import { randomUUID } from "node:crypto";
+import { and, or } from "@prisma/orm-postgres/orm-client";
+import { containsPattern } from "../../common/like-pattern.js";
+import { offsetOf, type PageRequest } from "../../common/pagination.js";
 import { nowTimestamp } from "../../common/timestamps.js";
 import { db as rootDb, type DbClient } from "../../prisma/db.js";
 import {
   BRANCH_AVAILABILITY_STATUSES,
   RESTAURANT_STATUSES,
+  type AdminRestaurantDetailRow,
+  type AdminRestaurantFilters,
+  type AdminRestaurantRow,
   type BranchRow,
   type BranchWithCityRow,
   type NewBranch,
@@ -33,7 +39,7 @@ export class RestaurantsRepository {
     this.db = db;
   }
 
-  // Raw SQL: the ORM has no DISTINCT, and Restaurant declares no relation to its branches.
+  // Raw SQL: the ORM has no DISTINCT.
   async findPublicCuisineNames(client: DbClient = this.db): Promise<string[]> {
     const plan = rootDb.raw.sql`
       SELECT DISTINCT rc.name AS name
@@ -95,6 +101,49 @@ export class RestaurantsRepository {
     const restaurant = await client.orm.public.Restaurant.where({ userId })
       .where((r) => r.user.some((user) => user.deletedAt.isNull()))
       .include("user", (user) => user.select("email", "phoneNumber"))
+      .first();
+    return restaurant;
+  }
+
+  async findForAdmin(
+    filters: AdminRestaurantFilters,
+    page: PageRequest,
+    client: DbClient = this.db,
+  ): Promise<{ rows: AdminRestaurantRow[]; totalItems: number }> {
+    const { status, accountStatus, cityId, search } = filters;
+    const matching = client.orm.public.Restaurant.where((r) =>
+      and(
+        r.user.some((user) => user.deletedAt.isNull()),
+        ...(status === undefined ? [] : [r.status.eq(status)]),
+        ...(accountStatus === undefined ? [] : [r.user.some((user) => user.accountStatus.eq(accountStatus))]),
+        ...(cityId === undefined ? [] : [r.branches.some((branch) => branch.cityId.eq(cityId))]),
+        ...(search === undefined
+          ? []
+          : [
+              or(
+                r.name.ilike(containsPattern(search)),
+                r.user.some((user) => user.email.ilike(containsPattern(search))),
+              ),
+            ]),
+      ),
+    );
+
+    const { totalItems } = await matching.aggregate((aggregate) => ({ totalItems: aggregate.count() }));
+    // id breaks ties, so two restaurants created at the same moment keep one order on every page.
+    const rows = await matching
+      .include("user", (user) => user.select("email", "phoneNumber", "accountStatus"))
+      .include("branches", (branches) => branches.count())
+      .orderBy([(r) => r.createdAt.desc(), (r) => r.id.desc()])
+      .offset(offsetOf(page))
+      .limit(page.limit)
+      .all();
+    return { rows, totalItems };
+  }
+
+  async findByIdForAdmin(restaurantId: string, client: DbClient = this.db): Promise<AdminRestaurantDetailRow | null> {
+    const restaurant = await client.orm.public.Restaurant.where({ id: restaurantId })
+      .where((r) => r.user.some((user) => user.deletedAt.isNull()))
+      .include("user", (user) => user.select("email", "phoneNumber", "accountStatus"))
       .first();
     return restaurant;
   }

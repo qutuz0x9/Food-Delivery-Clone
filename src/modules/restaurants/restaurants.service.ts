@@ -1,17 +1,25 @@
+import { toPagination, type Page } from "../../common/pagination.js";
 import type { DbClient, TransactionRunner } from "../../prisma/db.js";
 import type { AccountsService, UserContactChanges } from "../auth/index.js";
 import type { CitiesService } from "../cities/index.js";
 import { BranchCityNotAvailableError, RestaurantNotFoundError } from "./restaurants.errors.js";
-import { toRestaurantBranchResponse, toRestaurantProfileResponse } from "./restaurants.mapper.js";
+import {
+  toAdminRestaurantDetail,
+  toAdminRestaurantSummary,
+  toRestaurantBranchResponse,
+  toRestaurantProfileResponse,
+} from "./restaurants.mapper.js";
 import type { RestaurantsRepository } from "./restaurants.repository.js";
 import type {
+  AdminRestaurantDetail,
+  AdminRestaurantSummary,
   NewRestaurantProfile,
   RegisteredRestaurantResponse,
   RestaurantProfileChanges,
   RestaurantProfileResponse,
   RestaurantUser,
 } from "./restaurants.types.js";
-import type { UpdateRestaurantProfileInput } from "./restaurants.validation.js";
+import type { AdminRestaurantListQuery, UpdateRestaurantProfileInput } from "./restaurants.validation.js";
 
 const emailChanges = (email: string | undefined, currentEmail: string): UserContactChanges =>
   email === undefined || email.toLowerCase() === currentEmail.toLowerCase()
@@ -117,5 +125,23 @@ export class RestaurantsService {
       if (!updated) throw new RestaurantNotFoundError();
       return updated;
     });
+  }
+
+  async listForAdmin(query: AdminRestaurantListQuery): Promise<Page<AdminRestaurantSummary>> {
+    const { page, limit, ...filters } = query;
+    const { rows, totalItems } = await this.restaurantsRepository.findForAdmin(filters, { page, limit });
+    const items = rows.flatMap((row) => (row.user ? [toAdminRestaurantSummary(row, row.user, row.branches)] : []));
+    return { items, pagination: toPagination({ page, limit }, totalItems) };
+  }
+
+  async getForAdmin(restaurantId: string): Promise<AdminRestaurantDetail> {
+    const restaurant = await this.restaurantsRepository.findByIdForAdmin(restaurantId);
+    if (!restaurant?.user) throw new RestaurantNotFoundError();
+    const branches = await this.restaurantsRepository.findBranches(restaurant.id);
+    return toAdminRestaurantDetail(
+      restaurant,
+      restaurant.user,
+      branches.flatMap((branch) => (branch.city ? [toRestaurantBranchResponse(branch, branch.city)] : [])),
+    );
   }
 }

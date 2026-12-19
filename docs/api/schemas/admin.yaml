@@ -910,9 +910,14 @@ AdminRestaurant:
     - $ref: "#/AdminRestaurantSummary"
     - type: object
       required:
+        - description
+        - logoUrl
+        - coverImageUrl
         - minimumOrderAmount
         - deliveryFee
+        - estimatedDeliveryTime
         - branches
+        - updatedAt
       properties:
         description:
           type: string
