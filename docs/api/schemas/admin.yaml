@@ -471,7 +471,7 @@ CreateCityRequest:
       type: string
       minLength: 1
       maxLength: 100
-      description: City name.
+      description: City name. Trimmed; the first letter is saved as a capital.
       example: Alexandria
 
     country:

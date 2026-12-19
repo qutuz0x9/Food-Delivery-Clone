@@ -7,6 +7,7 @@ import { assertTestDatabase } from "../../../test/assert-test-database.js";
 import { keepTestData } from "../../../test/keep-test-data.js";
 import { AdminsRepository } from "../../admins/admins.repository.js";
 import { AdminsService } from "../../admins/admins.service.js";
+import type { AuditService } from "../../audit/index.js";
 import { CitiesRepository } from "../../cities/cities.repository.js";
 import { CitiesService } from "../../cities/cities.service.js";
 import type { CustomersService } from "../../customers/index.js";
@@ -61,7 +62,7 @@ const registerInput = (cityId: string, plateNumber: string): RegisterDriverInput
 const setup = () => {
   const driversRepository = new DriversRepository(db);
   const restaurantsRepository = new RestaurantsRepository(db);
-  const citiesService = new CitiesService(new CitiesRepository(db));
+  const citiesService = new CitiesService(db, new CitiesRepository(db), {} as AuditService);
   const accountsService = new AccountsService(db, new AuthRepository(db), new PasswordHasher());
   const service = new AuthService(
     db,

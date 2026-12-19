@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { db, type DbClient, type Tx } from "../../../prisma/db.js";
 import { assertTestDatabase } from "../../../test/assert-test-database.js";
 import { keepTestData } from "../../../test/keep-test-data.js";
+import type { AuditService } from "../../audit/index.js";
 import { CitiesRepository } from "../../cities/cities.repository.js";
 import { CitiesService } from "../../cities/cities.service.js";
 import { DeliveryAddressLimitError } from "../customers.errors.js";
@@ -74,7 +75,7 @@ const setup = () => {
     db,
     addressesRepository,
     new CustomersRepository(db),
-    new CitiesService(new CitiesRepository(db)),
+    new CitiesService(db, new CitiesRepository(db), {} as AuditService),
   );
   return { service, addressesRepository };
 };
