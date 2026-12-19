@@ -5,11 +5,13 @@ import { PasswordHasher } from "../../../common/password-hasher.js";
 import { db } from "../../../prisma/db.js";
 import { assertTestDatabase } from "../../../test/assert-test-database.js";
 import { keepTestData } from "../../../test/keep-test-data.js";
+import { AdminsRepository } from "../../admins/admins.repository.js";
+import { AdminsService } from "../../admins/admins.service.js";
 import { CitiesRepository } from "../../cities/cities.repository.js";
 import { CitiesService } from "../../cities/cities.service.js";
 import type { CustomersService } from "../../customers/index.js";
 import { PlateNumberInUseError } from "../../drivers/drivers.errors.js";
-import { NotADriverError, NotARestaurantError } from "../auth.errors.js";
+import { InvalidCredentialsError, NotADriverError, NotARestaurantError } from "../auth.errors.js";
 import { DriversRepository } from "../../drivers/drivers.repository.js";
 import { DriversService } from "../../drivers/drivers.service.js";
 import { RestaurantsRepository } from "../../restaurants/restaurants.repository.js";
@@ -72,6 +74,7 @@ const setup = () => {
       accountsService,
     ),
     new RestaurantsService(db, restaurantsRepository, citiesService, accountsService),
+    new AdminsService(new AdminsRepository(db)),
     new PasswordHasher(),
     new TokenService({ accessSecret: "test-access-secret-at-least-32-chars!!", accessTtlSeconds: 900, refreshTtlDays: 7 }),
   );
@@ -99,6 +102,19 @@ const restaurantRowsFor = async (email: string) => {
     ? await db.orm.public.RestaurantBranch.where({ restaurantId: restaurant.id }).all()
     : [];
   return { user, roles: roles.length, restaurant, branches: branches.length };
+};
+
+const createAdmin = async (): Promise<{ email: string; userId: string }> => {
+  const email = `admin-${randomUUID()}@example.com`;
+  createdEmails.push(email);
+  const user = await new AuthRepository(db).createUser({
+    email,
+    normalizedEmail: email,
+    passwordHash: await new PasswordHasher().hash(PASSWORD),
+    phoneNumber: `+2010${uniqueDigits(8)}`,
+  });
+  await db.orm.public.Admin.create({ id: randomUUID(), userId: user.id, firstName: "Nour", lastName: "Adel" });
+  return { email, userId: user.id };
 };
 
 const rowsFor = async (email: string) => {
@@ -136,6 +152,7 @@ afterEach(async () => {
       await db.orm.public.RestaurantBranch.where({ restaurantId: restaurant.id }).deleteAndCount();
       await db.orm.public.Restaurant.where({ id: restaurant.id }).deleteAndCount();
     }
+    await db.orm.public.Admin.where({ userId: user.id }).deleteAndCount();
     await db.orm.identity.RefreshToken.where({ userId: user.id }).deleteAndCount();
     await db.orm.identity.UserRole.where({ userId: user.id }).deleteAndCount();
     await db.orm.identity.User.where({ id: user.id }).deleteAndCount();
@@ -297,6 +314,39 @@ describe("AuthService (database)", () => {
       const tokens = await db.orm.identity.RefreshToken.where({ userId: user?.id ?? "" }).all();
       expect(tokens).toHaveLength(1);
       expect(tokens[0]?.revokedAt).toBeNull();
+    });
+  });
+
+  describe("loginAdmin, refreshAdmin and logoutAdmin", () => {
+    it("logs an admin in, rotates its token, then logs out and revokes the whole chain", async () => {
+      const { service } = setup();
+      const admin = await createAdmin();
+
+      const login = await service.loginAdmin({ email: admin.email.toUpperCase(), password: PASSWORD }, { ipAddress: null });
+      const refreshed = await service.refreshAdmin(login.refreshToken.token, { ipAddress: null });
+      await service.logoutAdmin(refreshed.refreshToken.token);
+
+      expect(login.admin).toMatchObject({ firstName: "Nour", lastName: "Adel", email: admin.email, updatedAt: null });
+      const tokens = await db.orm.identity.RefreshToken.where({ userId: admin.userId }).all();
+      const old = tokens.find((token) => token.id !== refreshed.refreshToken.id);
+      const current = tokens.find((token) => token.id === refreshed.refreshToken.id);
+      expect(tokens).toHaveLength(2);
+      expect(old?.revokedReason).toBe("rotated");
+      expect(old?.replacedByToken).toBe(refreshed.refreshToken.id);
+      expect(current?.revokedReason).toBe("logout");
+    });
+
+    it("answers 401 to a driver's right email and password on the admin login, and issues no token", async () => {
+      const { service } = setup();
+      const driver = registerInput(await createCity(), `P-${uniqueDigits(10)}`);
+      await service.registerDriver(driver);
+
+      await expect(service.loginAdmin({ email: driver.email, password: PASSWORD }, { ipAddress: null })).rejects.toBeInstanceOf(
+        InvalidCredentialsError,
+      );
+
+      const { user } = await rowsFor(driver.email);
+      expect(await db.orm.identity.RefreshToken.where({ userId: user?.id ?? "" }).all()).toHaveLength(0);
     });
   });
 });

@@ -94,12 +94,15 @@ LoginAdminRequest:
     email:
       type: string
       format: email
-      description: Account email.
+      maxLength: 254
+      description: Account email. Surrounding spaces are trimmed; the match ignores case.
       example: sara.mostafa@example.com
 
     password:
       type: string
       format: password
+      minLength: 1
+      maxLength: 128
       description: Account password.
       example: StrongPassword123!
 
