@@ -1106,10 +1106,12 @@ restaurantBranches:
     summary: List own branches
     description: |
       Returns every branch of the currently authenticated restaurant,
-      including inactive ones. A restaurant trades through its branches:
-      each has its own address, opening hours and availability. No
-      requirement names branches directly; they extend the restaurant
-      profile.
+      including inactive ones, oldest first. A restaurant trades through its branches:
+      each has its own address, opening hours and availability.
+
+      The restaurant is taken from the access token, never from the request. A
+      `pending` or `rejected` restaurant can manage its branches too; customers only
+      see `approved` restaurants.
 
     operationId: listBranches
 
@@ -1149,6 +1151,9 @@ restaurantBranches:
       "403":
         $ref: "../responses/common.yaml#/Forbidden"
 
+      "404":
+        $ref: "../responses/common.yaml#/NotFound"
+
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"
 
@@ -1165,8 +1170,13 @@ restaurantBranches:
 
       Customers see the restaurant in every city where it has an active
       branch, and an order is fulfilled by the nearest active, open
-      branch to the customer's delivery address. The label must be
-      unique within the restaurant (`409` otherwise).
+      branch to the customer's delivery address.
+
+      `cityId` must be an active city; an unknown or inactive one answers `400
+      VALIDATION_ERROR` on `cityId`. The label must be unique within the restaurant,
+      compared exactly as written (`Ramses Branch` and `ramses branch` are different);
+      a taken label answers `409 BRANCH_LABEL_ALREADY_EXISTS`. The database's unique key
+      decides, so two requests with the same label at once can't both succeed.
 
     operationId: createBranch
 
@@ -1264,6 +1274,9 @@ restaurantBranches:
       "403":
         $ref: "../responses/common.yaml#/Forbidden"
 
+      "404":
+        $ref: "../responses/common.yaml#/NotFound"
+
       "409":
         $ref: "../responses/common.yaml#/Conflict"
 
@@ -1288,7 +1301,8 @@ restaurantBranch:
     summary: View one own branch
     description: |
       Returns a single branch of the currently authenticated
-      restaurant, identified by `branchId`.
+      restaurant, identified by `branchId`. A branch of another restaurant answers
+      `404 BRANCH_NOT_FOUND`, the same as an unknown id, so its existence isn't revealed.
 
     operationId: getBranch
 
@@ -1350,7 +1364,11 @@ restaurantBranch:
       routed to it, while orders it already received are unaffected. If
       the restaurant's last active branch is deactivated, the restaurant
       is no longer visible to customers. The label must stay unique
-      within the restaurant (`409` otherwise).
+      within the restaurant, compared exactly (`409 BRANCH_LABEL_ALREADY_EXISTS`).
+
+      A changed `cityId` must be an active city (`400` on `cityId` otherwise). A branch
+      whose city was deactivated later keeps it and can still be edited. A branch of
+      another restaurant answers `404 BRANCH_NOT_FOUND`. Send at least one field (`400`).
 
     operationId: updateBranch
 
@@ -1702,7 +1720,9 @@ branchAvailability:
       currently authenticated restaurant,
       used to mark the branch as `open`, `closed`, or temporarily `busy`
       independent of its scheduled operating hours. A new branch starts
-      as `closed`.
+      as `closed`. An inactive branch's availability can be changed too: it is
+      never chosen for an order while inactive. A branch of another restaurant
+      answers `404 BRANCH_NOT_FOUND`.
 
     operationId: updateBranchAvailability
 

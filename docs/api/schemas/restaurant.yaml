@@ -1186,7 +1186,7 @@ CreateBranchRequest:
       type: string
       minLength: 1
       maxLength: 100
-      description: Branch name, unique within the restaurant. Trimmed; no control or invisible characters.
+      description: Branch name, unique within the restaurant (exact match). Trimmed; no control or invisible characters.
       example: Ramses Branch
 
     cityId:
@@ -1229,27 +1229,36 @@ CreateBranchRequest:
 UpdateBranchRequest:
   type: object
   minProperties: 1
+  description: |
+    Only the fields listed here are read; any other key (such as `availabilityStatus`, which has its own
+    endpoint) is ignored, so a body with no listed field answers `400`.
   properties:
     label:
       type: string
       minLength: 1
       maxLength: 100
-      description: Branch name, unique within the restaurant.
+      description: Branch name, unique within the restaurant (exact match). Trimmed; no control or invisible characters.
       example: Ramses Branch
 
     cityId:
       type: string
       format: uuid
-      description: Identifier of the city the branch is in, from `GET /cities`.
+      description: Identifier of the city the branch is in, from `GET /cities`. A changed city must be active.
       example: 5e2a9c14-7b3d-4f68-8a01-9c4d6e8f0b21
 
     street:
       type: string
+      minLength: 1
+      maxLength: 255
+      description: Street address. Trimmed; no control or invisible characters.
       example: 20 Ramses St
 
     building:
       type: string
       nullable: true
+      minLength: 1
+      maxLength: 100
+      description: Building name or number, or `null` to remove it. Trimmed; no control or invisible characters.
       example: Building 4
 
     latitude:

@@ -13,7 +13,19 @@ export class RestaurantNotPendingError extends ConflictError {
 }
 
 export class BranchCityNotAvailableError extends ValidationError {
+  constructor(field = "branch.cityId") {
+    super({ [field]: "City not found or not active" });
+  }
+}
+
+export class BranchNotFoundError extends NotFoundError {
   constructor() {
-    super({ "branch.cityId": "City not found or not active" });
+    super("Branch not found", "BRANCH_NOT_FOUND");
+  }
+}
+
+export class BranchLabelInUseError extends ConflictError {
+  constructor() {
+    super("This restaurant already has a branch with this label", "BRANCH_LABEL_ALREADY_EXISTS");
   }
 }
