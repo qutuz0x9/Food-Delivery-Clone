@@ -2433,8 +2433,10 @@ AuditLogEntry:
     requestId:
       type: string
       nullable: true
-      description: Correlation id of the request.
-      example: req_7f3a9c
+      description: >-
+        UUID the server generated for the request, also sent in its `X-Request-Id` response header. A client's own
+        `X-Request-Id` is never stored.
+      example: 3f9c1d2e-8a4b-4c6d-9e0f-1a2b3c4d5e6f
 
     userAgent:
       type: string

@@ -3,6 +3,7 @@ import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
 import { createAuthenticate } from "../../../middlewares/authenticate.js";
 import { errorHandler } from "../../../middlewares/error-handler.js";
+import { requestLogger } from "../../../middlewares/request-logger.js";
 import { requireRole } from "../../../middlewares/require-role.js";
 import type { AuditActor } from "../../audit/index.js";
 import { ROLE_NAMES, type AuthContext } from "../../auth/auth.types.js";
@@ -25,7 +26,10 @@ const city: AdminCityResponse = {
   createdAt: "2026-10-01T00:00:00.000Z",
 };
 
-const setup = ({ caller = { userId: USER_ID, role: ROLE_NAMES.admin } }: { caller?: AuthContext } = {}) => {
+const setup = ({
+  caller = { userId: USER_ID, role: ROLE_NAMES.admin },
+  realRequestId = false,
+}: { caller?: AuthContext; realRequestId?: boolean } = {}) => {
   const authenticate = vi.fn(async (_accessToken: string): Promise<AuthContext> => caller);
   const listAll = vi.fn(async (): Promise<AdminCityResponse[]> => [city]);
   const create = vi.fn(async (_input: CreateCityInput, _actor: AuditActor): Promise<AdminCityResponse> => city);
@@ -33,9 +37,10 @@ const setup = ({ caller = { userId: USER_ID, role: ROLE_NAMES.admin } }: { calle
     async (_cityId: string, _input: UpdateCityInput, _actor: AuditActor): Promise<AdminCityResponse> => city,
   );
   const app = express();
+  if (realRequestId) app.use(requestLogger);
   app.use(express.json());
   app.use((req, _res, next) => {
-    req.id = "req-1";
+    req.id ??= "req-1";
     next();
   });
   app.use(
@@ -153,6 +158,18 @@ describe("PATCH /admin/cities/:cityId", () => {
       { isActive: false },
       { userId: USER_ID, ipAddress: expect.any(String), userAgent: expect.any(String), requestId: "req-1" },
     );
+  });
+
+  it("audits with the server's request id, never the client's X-Request-Id", async () => {
+    const { app, update } = setup({ realRequestId: true });
+
+    const res = await request(app).patch(`${BASE}/${CITY_ID}`).set(auth).set("X-Request-Id", "x").send({ isActive: false });
+
+    const requestId = update.mock.calls[0]?.[2].requestId;
+    expect(res.status).toBe(200);
+    expect(requestId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(requestId).not.toBe("x");
+    expect(res.headers["x-request-id"]).toBe(requestId);
   });
 
   it("answers 400 on cityId when it isn't a UUID, and never updates", async () => {
