@@ -1554,9 +1554,16 @@ approveRestaurant:
     summary: Approve a restaurant registration
 
     description: |
-      Sets the restaurant's approval state to `approved`, so customers can see it and place orders. Registrations start as `pending`. A restaurant that is already `approved` cannot be approved again (`409`).
+      Sets a `pending` restaurant's approval state to `approved`, so customers can see it and place orders.
 
-      The change is recorded in the audit log.
+      Only a `pending` registration can be decided: an `approved`, `rejected` or status-less restaurant answers
+      `409 RESTAURANT_NOT_PENDING`, and changing a decision later is not supported. An unknown or deleted restaurant
+      answers `404 RESTAURANT_NOT_FOUND`; a `restaurantId` that isn't a UUID answers `400`. There is no request body:
+      the contract has no column for a rejection reason, so any body is ignored.
+
+      The check is part of the update (`WHERE status = 'pending'`), so when two administrators decide at the same
+      moment, exactly one succeeds and the other gets `409`. The status change and its `audit_log` row (old status
+      `pending`, new status, the acting administrator, IP, `User-Agent`, request id) are saved in one transaction.
 
     operationId: approveRestaurant
 
@@ -1586,6 +1593,9 @@ approveRestaurant:
                   ratingAverage: 4.5
                   ratingCount: 128
                   createdAt: "2023-11-10T08:00:00.000Z"
+
+      "400":
+        $ref: "../responses/common.yaml#/ValidationError"
 
       "401":
         $ref: "../responses/common.yaml#/Unauthorized"
@@ -1620,9 +1630,16 @@ rejectRestaurant:
     summary: Reject a restaurant registration
 
     description: |
-      Sets the restaurant's approval state to `rejected`, which hides it from customers. A restaurant that is already `rejected` cannot be rejected again (`409`).
+      Sets a `pending` restaurant's approval state to `rejected`, which hides it from customers.
 
-      The change is recorded in the audit log.
+      Only a `pending` registration can be decided: an `approved`, `rejected` or status-less restaurant answers
+      `409 RESTAURANT_NOT_PENDING`, and changing a decision later is not supported. An unknown or deleted restaurant
+      answers `404 RESTAURANT_NOT_FOUND`; a `restaurantId` that isn't a UUID answers `400`. There is no request body:
+      the contract has no column for a rejection reason, so any body is ignored.
+
+      The check is part of the update (`WHERE status = 'pending'`), so when two administrators decide at the same
+      moment, exactly one succeeds and the other gets `409`. The status change and its `audit_log` row (old status
+      `pending`, new status, the acting administrator, IP, `User-Agent`, request id) are saved in one transaction.
 
     operationId: rejectRestaurant
 
@@ -1652,6 +1669,9 @@ rejectRestaurant:
                   ratingAverage: 4.5
                   ratingCount: 128
                   createdAt: "2023-11-10T08:00:00.000Z"
+
+      "400":
+        $ref: "../responses/common.yaml#/ValidationError"
 
       "401":
         $ref: "../responses/common.yaml#/Unauthorized"

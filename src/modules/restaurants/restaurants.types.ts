@@ -117,3 +117,12 @@ export interface AdminRestaurantDetail extends AdminRestaurantSummary {
   readonly branches: readonly RestaurantBranchResponse[];
   readonly updatedAt: string | null;
 }
+
+export const REGISTRATION_DECISIONS = {
+  approve: { status: RESTAURANT_STATUSES.approved, action: "restaurant.approve" },
+  reject: { status: RESTAURANT_STATUSES.rejected, action: "restaurant.reject" },
+} as const;
+
+export type RegistrationDecision = keyof typeof REGISTRATION_DECISIONS;
+
+export const RESTAURANT_AUDIT_ENTITY = "restaurants";

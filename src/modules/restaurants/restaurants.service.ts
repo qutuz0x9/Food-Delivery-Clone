@@ -1,8 +1,13 @@
 import { toPagination, type Page } from "../../common/pagination.js";
 import type { DbClient, TransactionRunner } from "../../prisma/db.js";
+import type { AuditActor, AuditService } from "../audit/index.js";
 import type { AccountsService, UserContactChanges } from "../auth/index.js";
 import type { CitiesService } from "../cities/index.js";
-import { BranchCityNotAvailableError, RestaurantNotFoundError } from "./restaurants.errors.js";
+import {
+  BranchCityNotAvailableError,
+  RestaurantNotFoundError,
+  RestaurantNotPendingError,
+} from "./restaurants.errors.js";
 import {
   toAdminRestaurantDetail,
   toAdminRestaurantSummary,
@@ -10,14 +15,18 @@ import {
   toRestaurantProfileResponse,
 } from "./restaurants.mapper.js";
 import type { RestaurantsRepository } from "./restaurants.repository.js";
-import type {
-  AdminRestaurantDetail,
-  AdminRestaurantSummary,
-  NewRestaurantProfile,
-  RegisteredRestaurantResponse,
-  RestaurantProfileChanges,
-  RestaurantProfileResponse,
-  RestaurantUser,
+import {
+  REGISTRATION_DECISIONS,
+  RESTAURANT_AUDIT_ENTITY,
+  RESTAURANT_STATUSES,
+  type AdminRestaurantDetail,
+  type AdminRestaurantSummary,
+  type NewRestaurantProfile,
+  type RegisteredRestaurantResponse,
+  type RegistrationDecision,
+  type RestaurantProfileChanges,
+  type RestaurantProfileResponse,
+  type RestaurantUser,
 } from "./restaurants.types.js";
 import type { AdminRestaurantListQuery, UpdateRestaurantProfileInput } from "./restaurants.validation.js";
 
@@ -49,17 +58,20 @@ export class RestaurantsService {
   private readonly restaurantsRepository: RestaurantsRepository;
   private readonly citiesService: CitiesService;
   private readonly accountsService: AccountsService;
+  private readonly auditService: AuditService;
 
   constructor(
     db: TransactionRunner,
     restaurantsRepository: RestaurantsRepository,
     citiesService: CitiesService,
     accountsService: AccountsService,
+    auditService: AuditService,
   ) {
     this.db = db;
     this.restaurantsRepository = restaurantsRepository;
     this.citiesService = citiesService;
     this.accountsService = accountsService;
+    this.auditService = auditService;
   }
 
   async listPublicCuisines(): Promise<string[]> {
@@ -143,5 +155,36 @@ export class RestaurantsService {
       restaurant.user,
       branches.flatMap((branch) => (branch.city ? [toRestaurantBranchResponse(branch, branch.city)] : [])),
     );
+  }
+
+  async decideRegistration(
+    restaurantId: string,
+    decision: RegistrationDecision,
+    actor: AuditActor,
+  ): Promise<AdminRestaurantSummary> {
+    const { status, action } = REGISTRATION_DECISIONS[decision];
+    return this.db.transaction(async (tx) => {
+      const changed = await this.restaurantsRepository.setStatusIfPending(restaurantId, status, tx);
+      if (!changed) {
+        const existing = await this.restaurantsRepository.findSummaryForAdmin(restaurantId, tx);
+        throw existing ? new RestaurantNotPendingError() : new RestaurantNotFoundError();
+      }
+
+      await this.auditService.record(
+        actor,
+        {
+          action,
+          entityName: RESTAURANT_AUDIT_ENTITY,
+          entityId: restaurantId,
+          oldValue: { status: RESTAURANT_STATUSES.pending },
+          newValue: { status },
+        },
+        tx,
+      );
+
+      const updated = await this.restaurantsRepository.findSummaryForAdmin(restaurantId, tx);
+      if (!updated?.user) throw new RestaurantNotFoundError();
+      return toAdminRestaurantSummary(updated, updated.user, updated.branches);
+    });
   }
 }

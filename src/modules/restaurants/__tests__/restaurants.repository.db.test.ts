@@ -497,3 +497,81 @@ describe("RestaurantsRepository admin queries (database)", () => {
     });
   });
 });
+
+describe("RestaurantsRepository registration decision (database)", () => {
+  describe("setStatusIfPending", () => {
+    it("changes a pending restaurant, sets updated_at and returns true", async () => {
+      await withRollback(async (tx) => {
+        const id = await createAdminRestaurant(tx, { tag: randomUUID(), status: "pending" });
+
+        const changed = await repository.setStatusIfPending(id, "approved", tx);
+
+        const row = await tx.orm.public.Restaurant.where({ id }).first();
+        expect(changed).toBe(true);
+        expect(row?.status).toBe("approved");
+        expect(row?.updatedAt).not.toBeNull();
+      });
+    });
+
+    it.each(["approved", "rejected"] as const)("changes nothing and returns false for a %s restaurant", async (status) => {
+      await withRollback(async (tx) => {
+        const id = await createAdminRestaurant(tx, { tag: randomUUID(), status });
+
+        const changed = await repository.setStatusIfPending(id, status === "approved" ? "rejected" : "approved", tx);
+
+        const row = await tx.orm.public.Restaurant.where({ id }).first();
+        expect(changed).toBe(false);
+        expect(row?.status).toBe(status);
+        expect(row?.updatedAt).toBeNull();
+      });
+    });
+
+    it("changes nothing for a restaurant with no status", async () => {
+      await withRollback(async (tx) => {
+        const id = await createAdminRestaurant(tx, { tag: randomUUID(), status: "pending" });
+        await tx.orm.public.Restaurant.where({ id }).updateAndCount({ status: null });
+
+        expect(await repository.setStatusIfPending(id, "approved", tx)).toBe(false);
+        expect((await tx.orm.public.Restaurant.where({ id }).first())?.status).toBeNull();
+      });
+    });
+
+    it("changes nothing for a deleted restaurant or an unknown id", async () => {
+      await withRollback(async (tx) => {
+        const deleted = await createAdminRestaurant(tx, { tag: randomUUID(), status: "pending", deleted: true });
+
+        expect(await repository.setStatusIfPending(deleted, "approved", tx)).toBe(false);
+        expect(await repository.setStatusIfPending(randomUUID(), "approved", tx)).toBe(false);
+        expect((await tx.orm.public.Restaurant.where({ id: deleted }).first())?.status).toBe("pending");
+      });
+    });
+
+    it("changes only that restaurant", async () => {
+      await withRollback(async (tx) => {
+        const tag = randomUUID();
+        const target = await createAdminRestaurant(tx, { tag, status: "pending" });
+        const other = await createAdminRestaurant(tx, { tag, status: "pending" });
+
+        await repository.setStatusIfPending(target, "rejected", tx);
+
+        expect((await tx.orm.public.Restaurant.where({ id: other }).first())?.status).toBe("pending");
+      });
+    });
+  });
+
+  describe("findSummaryForAdmin", () => {
+    it("returns the restaurant with the owner's 3 columns and its branch count, or null when deleted", async () => {
+      await withRollback(async (tx) => {
+        const city = await createCity(tx);
+        const id = await createAdminRestaurant(tx, { tag: randomUUID(), branchCityIds: [city, city] });
+        const deleted = await createAdminRestaurant(tx, { tag: randomUUID(), deleted: true });
+
+        const found = await repository.findSummaryForAdmin(id, tx);
+
+        expect(found?.branches).toBe(2);
+        expect(Object.keys(found?.user ?? {}).sort()).toEqual(["accountStatus", "email", "phoneNumber"]);
+        expect(await repository.findSummaryForAdmin(deleted, tx)).toBeNull();
+      });
+    });
+  });
+});

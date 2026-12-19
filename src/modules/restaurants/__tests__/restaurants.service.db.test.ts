@@ -8,7 +8,8 @@ import { keepTestData } from "../../../test/keep-test-data.js";
 import { AccountsService } from "../../auth/accounts.service.js";
 import { PhoneNumberInUseError } from "../../auth/auth.errors.js";
 import { AuthRepository } from "../../auth/auth.repository.js";
-import type { AuditService } from "../../audit/index.js";
+import { AuditRepository } from "../../audit/audit.repository.js";
+import { AuditService } from "../../audit/audit.service.js";
 import { CitiesRepository } from "../../cities/cities.repository.js";
 import { CitiesService } from "../../cities/cities.service.js";
 import { RestaurantsRepository } from "../restaurants.repository.js";
@@ -62,13 +63,16 @@ const createRestaurant = async (): Promise<{ userId: string; phoneNumber: string
 
 const setup = () => {
   const restaurantsRepository = new RestaurantsRepository(db);
+  const accountsService = new AccountsService(db, new AuthRepository(db), hasher);
+  const auditRepository = new AuditRepository(db);
   const service = new RestaurantsService(
     db,
     restaurantsRepository,
     new CitiesService(db, new CitiesRepository(db), {} as AuditService),
-    new AccountsService(db, new AuthRepository(db), hasher),
+    accountsService,
+    new AuditService(auditRepository, accountsService),
   );
-  return { service, restaurantsRepository };
+  return { service, restaurantsRepository, auditRepository };
 };
 
 beforeAll(async () => {
@@ -82,6 +86,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
   if (keepTestData) return;
   for (const userId of userIds) {
+    await db.orm.identity.AuditLog.where({ userId }).deleteAndCount();
     await db.orm.identity.RefreshToken.where({ userId }).deleteAndCount();
     await db.orm.identity.UserToken.where({ userId }).deleteAndCount();
     const restaurant = await db.orm.public.Restaurant.where({ userId }).first();
@@ -154,6 +159,94 @@ describe("RestaurantsService (database)", () => {
 
       const row = await db.orm.public.Restaurant.where({ userId: restaurant.userId }).first();
       expect(row?.name).toBe("Nile Grill House");
+    });
+  });
+});
+
+const createActor = async (): Promise<{ userId: string; ipAddress: string; userAgent: string; requestId: string }> => {
+  const id = randomUUID();
+  const user = await db.orm.identity.User.create({
+    email: `admin-${id}@example.com`,
+    normalizedEmail: `admin-${id}@example.com`,
+    passwordHash,
+    phoneNumber: `+2010${uniqueDigits(8)}`,
+  });
+  createdUserIds.push(user.id);
+  return { userId: user.id, ipAddress: "203.0.113.7", userAgent: "unknown", requestId: "req-1" };
+};
+
+const restaurantIdOf = async (userId: string): Promise<string> =>
+  (await db.orm.public.Restaurant.where({ userId }).first())?.id ?? "";
+
+const auditRowsFor = (restaurantId: string) => db.orm.identity.AuditLog.where({ entityId: restaurantId }).all();
+
+describe("RestaurantsService registration decision (database)", () => {
+  describe("decideRegistration", () => {
+    it("approves a pending restaurant and commits one audit row with the old and new status", async () => {
+      const { service } = setup();
+      const actor = await createActor();
+      const restaurantId = await restaurantIdOf((await createRestaurant()).userId);
+
+      const result = await service.decideRegistration(restaurantId, "approve", actor);
+
+      const rows = await auditRowsFor(restaurantId);
+      expect(result.status).toBe("approved");
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        userId: actor.userId,
+        action: "restaurant.approve",
+        entityName: "restaurants",
+        oldValue: { status: "pending" },
+        newValue: { status: "approved" },
+      });
+    });
+
+    it("rolls the status back when the audit insert fails", async () => {
+      const { service, auditRepository } = setup();
+      const actor = await createActor();
+      const restaurantId = await restaurantIdOf((await createRestaurant()).userId);
+      vi.spyOn(auditRepository, "create").mockRejectedValueOnce(new Error("audit write failed"));
+
+      await expect(service.decideRegistration(restaurantId, "reject", actor)).rejects.toThrow("audit write failed");
+
+      expect((await db.orm.public.Restaurant.where({ id: restaurantId }).first())?.status).toBe("pending");
+      expect(await auditRowsFor(restaurantId)).toHaveLength(0);
+    });
+
+    it("lets exactly one of an approve and a reject sent at the same moment win, with one audit row", async () => {
+      const { service } = setup();
+      const actor = await createActor();
+      const restaurantId = await restaurantIdOf((await createRestaurant()).userId);
+
+      const results = await Promise.allSettled([
+        service.decideRegistration(restaurantId, "approve", actor),
+        service.decideRegistration(restaurantId, "reject", actor),
+      ]);
+
+      const fulfilled = results.filter((result) => result.status === "fulfilled");
+      const rejected = results.filter((result) => result.status === "rejected");
+      expect(fulfilled).toHaveLength(1);
+      expect(rejected).toHaveLength(1);
+      expect(rejected[0]?.reason).toMatchObject({ statusCode: 409, code: "RESTAURANT_NOT_PENDING" });
+      const winner = fulfilled[0]?.value.status;
+      expect((await db.orm.public.Restaurant.where({ id: restaurantId }).first())?.status).toBe(winner);
+      const rows = await auditRowsFor(restaurantId);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.newValue).toStrictEqual({ status: winner });
+    });
+
+    it("answers 409 when the same decision is sent twice at once, with one audit row", async () => {
+      const { service } = setup();
+      const actor = await createActor();
+      const restaurantId = await restaurantIdOf((await createRestaurant()).userId);
+
+      const results = await Promise.allSettled([
+        service.decideRegistration(restaurantId, "approve", actor),
+        service.decideRegistration(restaurantId, "approve", actor),
+      ]);
+
+      expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+      expect(await auditRowsFor(restaurantId)).toHaveLength(1);
     });
   });
 });
