@@ -1,5 +1,7 @@
 import { parseUtcTimestamp } from "../../common/timestamps.js";
 import type {
+  AdminDriverSummary,
+  DriverAdminUser,
   DriverCity,
   DriverProfileResponse,
   DriverRow,
@@ -47,4 +49,20 @@ export const toDriverProfileResponse = (
   vehicle: vehicle === null ? null : toDriverVehicleResponse(vehicle),
   createdAt: toIsoString(driver.createdAt),
   updatedAt: toIsoString(driver.updatedAt),
+});
+
+export const toAdminDriverSummary = (driver: DriverRow, user: DriverAdminUser, city: DriverCity): AdminDriverSummary => ({
+  id: driver.id,
+  userId: driver.userId,
+  firstName: driver.firstName,
+  lastName: driver.lastName,
+  email: user.email,
+  phoneNumber: user.phoneNumber,
+  workingCity: { id: city.id, name: city.name, country: city.country },
+  status: driver.status,
+  availabilityStatus: driver.availabilityStatus,
+  accountStatus: user.accountStatus,
+  rating: Number(driver.rating ?? 0),
+  totalDeliveries: driver.totalDeliveries ?? 0,
+  createdAt: toIsoString(driver.createdAt),
 });

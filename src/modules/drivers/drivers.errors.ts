@@ -12,6 +12,12 @@ export class DriverBusyError extends ConflictError {
   }
 }
 
+export class DriverStatusUnchangedError extends ConflictError {
+  constructor() {
+    super("The driver already has this status", "DRIVER_STATUS_UNCHANGED");
+  }
+}
+
 export class NationalIdInUseError extends ConflictError {
   constructor() {
     super("National id is already registered", "VALUE_ALREADY_IN_USE");

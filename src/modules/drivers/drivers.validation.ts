@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DRIVER_STATUSES } from "./drivers.types.js";
 
 const E164_PHONE = /^\+[1-9]\d{7,14}$/;
 
@@ -56,3 +57,13 @@ export const updateDriverProfileSchema = z
     { error: "Current password is required to change the email or phone number", path: ["currentPassword"] },
   );
 export type UpdateDriverProfileInput = z.infer<typeof updateDriverProfileSchema>;
+
+export const driverParamsSchema = z.object({
+  driverId: z.uuid("Driver id must be a valid UUID"),
+});
+export type DriverParams = z.infer<typeof driverParamsSchema>;
+
+export const updateDriverStatusSchema = z.object({
+  status: z.enum([DRIVER_STATUSES.active, DRIVER_STATUSES.inactive], "Status must be active or inactive"),
+});
+export type UpdateDriverStatusInput = z.infer<typeof updateDriverStatusSchema>;

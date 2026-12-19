@@ -8,10 +8,16 @@ type UserRow = Scalars<Models.identity_User>;
 type CityRow = Scalars<Models.public_City>;
 
 export type DriverUser = Pick<UserRow, "email" | "phoneNumber">;
+export type DriverAdminUser = Pick<UserRow, "email" | "phoneNumber" | "accountStatus">;
 export type DriverCity = Pick<CityRow, "id" | "name" | "country">;
 
 export type DriverWithRelationsRow = DriverRow & {
   readonly user: DriverUser | null;
+  readonly workingCity: DriverCity | null;
+};
+
+export type AdminDriverRow = DriverRow & {
+  readonly user: DriverAdminUser | null;
   readonly workingCity: DriverCity | null;
 };
 
@@ -27,6 +33,10 @@ export const VEHICLE_TYPES = {
 export type VehicleType = (typeof VEHICLE_TYPES)[keyof typeof VEHICLE_TYPES];
 
 export const DRIVER_STATUSES = { pending: "pending", active: "active", inactive: "inactive" } as const;
+
+export type DriverStatus = (typeof DRIVER_STATUSES)[keyof typeof DRIVER_STATUSES];
+
+export const DRIVER_AUDIT = { entityName: "drivers", setStatus: "driver.status.update" } as const;
 
 export const DRIVER_AVAILABILITY_STATUSES = {
   available: "available",
@@ -98,4 +108,20 @@ export interface DriverProfileResponse {
   readonly vehicle: DriverVehicleResponse | null;
   readonly createdAt: string;
   readonly updatedAt: string;
+}
+
+export interface AdminDriverSummary {
+  readonly id: string;
+  readonly userId: string;
+  readonly firstName: string;
+  readonly lastName: string;
+  readonly email: string;
+  readonly phoneNumber: string;
+  readonly workingCity: CityResponse;
+  readonly status: DriverStatus;
+  readonly availabilityStatus: DriverRow["availabilityStatus"];
+  readonly accountStatus: DriverAdminUser["accountStatus"];
+  readonly rating: number;
+  readonly totalDeliveries: number;
+  readonly createdAt: string;
 }

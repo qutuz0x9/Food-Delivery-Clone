@@ -1445,12 +1445,11 @@ UpdateDriverStatusRequest:
     status:
       type: string
       enum:
-        - pending
         - active
         - inactive
       description: |
         New approval state. `active` approves the driver. There is no `rejected` value: a registration
-        that should not go ahead is set to `inactive`.
+        that should not go ahead is set to `inactive`. `pending` can't be set by hand.
       example: active
 
 UpdateDriverStatusResponse:

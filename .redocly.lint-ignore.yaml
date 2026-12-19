@@ -293,6 +293,8 @@ docs/api/paths/admin.yaml:
     - >-
       #/adminDriverStatus/patch/requestBody/content/application~1json/examples/invalidStatus/value/status
     - >-
+      #/adminDriverStatus/patch/requestBody/content/application~1json/examples/pendingStatus/value/status
+    - >-
       #/adminDriverAccountStatus/patch/requestBody/content/application~1json/examples/missingAccountStatus/value
     - >-
       #/adminDriverAccountStatus/patch/requestBody/content/application~1json/examples/invalidAccountStatus/value/accountStatus

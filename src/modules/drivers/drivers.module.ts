@@ -2,13 +2,22 @@ import type { Request } from "express";
 import { createRateLimiter } from "../../middlewares/rate-limit.js";
 import { db } from "../../prisma/db.js";
 import { accountsService, refreshCookie } from "../auth/accounts.module.js";
+import { auditService } from "../audit/index.js";
 import { citiesService } from "../cities/index.js";
+import { AdminDriversController } from "./controllers/admin.controller.js";
 import { DriverProfileController } from "./controllers/driver.controller.js";
 import { DriversRepository } from "./drivers.repository.js";
 import { DriversService } from "./drivers.service.js";
+import { buildAdminDriversRouter } from "./routes/admin.routes.js";
 import { buildDriverRouter } from "./routes/driver.routes.js";
 
-export const driversService = new DriversService(db, new DriversRepository(db), citiesService, accountsService);
+export const driversService = new DriversService(
+  db,
+  new DriversRepository(db),
+  citiesService,
+  accountsService,
+  auditService,
+);
 
 // Runs after authenticate (mounted in routes.ts), so every request has req.auth.
 const userIdOf = (req: Request): string => req.auth?.userId ?? "unauthenticated";
@@ -23,3 +32,5 @@ export const driversRouter = buildDriverRouter(
   updateProfileLimiter,
   changePasswordLimiter,
 );
+
+export const adminDriversRouter = buildAdminDriversRouter(new AdminDriversController(driversService));

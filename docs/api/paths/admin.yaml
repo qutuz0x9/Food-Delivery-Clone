@@ -2163,9 +2163,23 @@ adminDriverStatus:
     summary: Approve or deactivate a driver
 
     description: |
-      Sets the driver's approval state. `active` approves the driver, who can then go available and receive delivery requests. `inactive` takes the driver out of service. There is no `rejected` value for drivers: a registration that should not go ahead is set to `inactive`. Login is controlled separately by the account status.
+      Sets the driver's approval state (`drivers.status`). `active` approves the driver, who can then go available and
+      receive delivery requests. `inactive` takes the driver out of service. There is no `rejected` value for drivers: a
+      registration that should not go ahead is set to `inactive`. `pending` is only the state a registration starts in
+      and can't be set by hand (`400`). Any other move is allowed: `pending`, `active` and `inactive` can each go to
+      `active` or `inactive`.
 
-      The change is recorded in the audit log.
+      Sending the status the driver already has answers `409 DRIVER_STATUS_UNCHANGED` and writes nothing. An unknown
+      `driverId`, or a driver whose account was deleted, answers `404 DRIVER_NOT_FOUND`; a `driverId` that isn't a UUID
+      answers `400`.
+
+      Only the approval state changes. Login is controlled by the account status (`users.account_status`), which this
+      operation never touches, and the availability status is left as it is: a driver deactivated during a delivery can
+      finish it.
+
+      The driver row is locked first, so when two administrators change the same driver at the same moment the second
+      waits and then sees the first one's result. The change and its `audit_log` row (old and new `status`, the acting
+      administrator, IP, `User-Agent`, the server-generated request id) are saved in one transaction.
 
     operationId: updateDriverStatus
 
@@ -2183,9 +2197,17 @@ adminDriverStatus:
               summary: Valid request
               value:
                 status: active
+            deactivate:
+              summary: Deactivate a driver
+              value:
+                status: inactive
             missingStatus:
               summary: Missing required `status` (400)
               value: {}
+            pendingStatus:
+              summary: "`pending` can't be set by hand (400)"
+              value:
+                status: pending
             invalidStatus:
               summary: "`status` is not one of the allowed values (400)"
               value:
