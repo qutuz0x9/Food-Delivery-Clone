@@ -5,17 +5,23 @@ import { accountsService, restaurantRefreshCookie } from "../auth/accounts.modul
 import { auditService } from "../audit/index.js";
 import { citiesService } from "../cities/index.js";
 import { AdminRestaurantsController } from "./controllers/admin.controller.js";
+import { RestaurantBranchController } from "./controllers/branch.controller.js";
 import { RestaurantProfileController } from "./controllers/restaurant.controller.js";
 import { PublicRestaurantsController } from "./controllers/public.controller.js";
+import { RestaurantBranchesRepository } from "./restaurant-branches.repository.js";
+import { RestaurantBranchesService } from "./restaurant-branches.service.js";
 import { RestaurantsRepository } from "./restaurants.repository.js";
 import { RestaurantsService } from "./restaurants.service.js";
 import { buildAdminRestaurantsRouter } from "./routes/admin.routes.js";
+import { buildRestaurantBranchesRouter } from "./routes/branch.routes.js";
 import { buildCuisinesRouter } from "./routes/public.routes.js";
 import { buildRestaurantRouter } from "./routes/restaurant.routes.js";
 
+const restaurantsRepository = new RestaurantsRepository(db);
+
 export const restaurantsService = new RestaurantsService(
   db,
-  new RestaurantsRepository(db),
+  restaurantsRepository,
   citiesService,
   accountsService,
   auditService,
@@ -38,3 +44,9 @@ export const restaurantRouter = buildRestaurantRouter(
 );
 
 export const adminRestaurantsRouter = buildAdminRestaurantsRouter(new AdminRestaurantsController(restaurantsService));
+
+export const restaurantBranchesRouter = buildRestaurantBranchesRouter(
+  new RestaurantBranchController(
+    new RestaurantBranchesService(new RestaurantBranchesRepository(db), restaurantsRepository, citiesService),
+  ),
+);

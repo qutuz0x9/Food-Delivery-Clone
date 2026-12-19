@@ -30,6 +30,24 @@ export interface NewBranch {
   readonly longitude: number;
 }
 
+export type BranchAvailabilityStatus = (typeof BRANCH_AVAILABILITY_STATUSES)[keyof typeof BRANCH_AVAILABILITY_STATUSES];
+
+export interface BranchChanges {
+  readonly label?: string;
+  readonly cityId?: string;
+  readonly street?: string;
+  readonly building?: string | null;
+  readonly latitude?: number;
+  readonly longitude?: number;
+  readonly isActive?: boolean;
+  readonly availabilityStatus?: BranchAvailabilityStatus;
+}
+
+export interface BranchAvailabilityResponse {
+  readonly branchId: string;
+  readonly availabilityStatus: BranchAvailabilityStatus;
+}
+
 export interface NewRestaurant {
   readonly userId: string;
   readonly name: string;

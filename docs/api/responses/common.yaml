@@ -55,7 +55,7 @@ ValidationError:
               fields:
                 workingCityId: City not found or not active
         branchCityNotAvailable:
-          summary: A new branch's `cityId` is unknown or the city is not active
+          summary: At registration, the first branch's `cityId` is unknown or the city is not active
           value:
             success: false
             message: Validation failed
@@ -63,6 +63,15 @@ ValidationError:
               code: VALIDATION_ERROR
               fields:
                 branch.cityId: City not found or not active
+        branchCityIdNotAvailable:
+          summary: On the branch routes, a new or changed `cityId` is unknown or the city is not active
+          value:
+            success: false
+            message: Validation failed
+            error:
+              code: VALIDATION_ERROR
+              fields:
+                cityId: City not found or not active
         invalidCurrentPassword:
           summary: The current password sent to confirm a sensitive change is wrong
           value:
@@ -145,6 +154,13 @@ Conflict:
             message: The driver already has this status
             error:
               code: DRIVER_STATUS_UNCHANGED
+        branchLabelAlreadyExists:
+          summary: The restaurant already has a branch with this label (exact match)
+          value:
+            success: false
+            message: This restaurant already has a branch with this label
+            error:
+              code: BRANCH_LABEL_ALREADY_EXISTS
         offerNoLongerAvailable:
           summary: The delivery request was accepted by another driver, withdrawn or expired
           value:
@@ -330,6 +346,13 @@ NotFound:
             message: Restaurant profile not found
             error:
               code: RESTAURANT_NOT_FOUND
+        branchNotFound:
+          summary: No branch with this id belongs to the authenticated restaurant
+          value:
+            success: false
+            message: Branch not found
+            error:
+              code: BRANCH_NOT_FOUND
         adminProfileNotFound:
           summary: No administrator profile for the authenticated user
           value:
