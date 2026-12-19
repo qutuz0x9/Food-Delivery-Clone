@@ -5,14 +5,17 @@ import { createAuthenticate } from "../../middlewares/authenticate.js";
 import { createRateLimiter } from "../../middlewares/rate-limit.js";
 import { db } from "../../prisma/db.js";
 import { refreshCookie, restaurantRefreshCookie } from "./accounts.module.js";
+import { adminsService } from "../admins/index.js";
 import { customersService } from "../customers/index.js";
 import { driversService } from "../drivers/index.js";
 import { restaurantsService } from "../restaurants/index.js";
 import { AuthRepository } from "./auth.repository.js";
 import { AuthService } from "./auth.service.js";
+import { AdminAuthController } from "./controllers/admin.controller.js";
 import { CustomerAuthController } from "./controllers/customer.controller.js";
 import { DriverAuthController } from "./controllers/driver.controller.js";
 import { RestaurantAuthController } from "./controllers/restaurant.controller.js";
+import { buildAdminAuthRouter } from "./routes/admin.routes.js";
 import { buildCustomerAuthRouter } from "./routes/customer.routes.js";
 import { buildDriverAuthRouter } from "./routes/driver.routes.js";
 import { buildRestaurantAuthRouter } from "./routes/restaurant.routes.js";
@@ -31,6 +34,7 @@ const authService = new AuthService(
   customersService,
   driversService,
   restaurantsService,
+  adminsService,
   new PasswordHasher(),
   tokenService,
 );
@@ -49,6 +53,7 @@ authRouter.use(buildCustomerAuthRouter(customerController, loginLimiter));
 // Each 409 names the taken national id, licence or plate and rolls everything back, so unlimited tries could probe them.
 const driverRegisterLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, limit: 5 });
 authRouter.use(buildDriverAuthRouter(driverController, loginLimiter, driverRegisterLimiter));
+authRouter.use(buildAdminAuthRouter(new AdminAuthController(authService, refreshCookie), loginLimiter));
 
 // Each 409 says which email or phone is taken, so unlimited tries could probe them.
 const restaurantRegisterLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, limit: 5 });

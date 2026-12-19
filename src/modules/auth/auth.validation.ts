@@ -180,6 +180,19 @@ export const loginRestaurantSchema = z.object({
 });
 export type LoginRestaurantInput = z.infer<typeof loginRestaurantSchema>;
 
+export const loginAdminSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .max(254, "Email must be at most 254 characters")
+    .pipe(z.email("Invalid email address")),
+  password: z
+    .string()
+    .min(1, "Password is required")
+    .max(128, "Password must be at most 128 characters"),
+});
+export type LoginAdminInput = z.infer<typeof loginAdminSchema>;
+
 export const changePasswordSchema = z
   .object({
     currentPassword: z

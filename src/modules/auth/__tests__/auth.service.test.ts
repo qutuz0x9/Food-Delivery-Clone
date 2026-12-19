@@ -2,6 +2,7 @@ import type { TimestampString } from "@prisma/orm-postgres/target/codec-types";
 import { describe, expect, it, vi } from "vitest";
 import type { PasswordHasher } from "../../../common/password-hasher.js";
 import type { TransactionRunner, Tx } from "../../../prisma/db.js";
+import type { AdminProfileResponse, AdminsService } from "../../admins/index.js";
 import type {
   CustomerProfile,
   CustomersService,
@@ -26,6 +27,7 @@ import {
   InvalidAccessTokenError,
   InvalidCredentialsError,
   InvalidRefreshTokenError,
+  NotAnAdminError,
   NotACustomerError,
   NotADriverError,
   NotARestaurantError,
@@ -47,6 +49,7 @@ import {
   type RevokedReason,
 } from "../auth.types.js";
 import type {
+  LoginAdminInput,
   LoginCustomerInput,
   LoginDriverInput,
   LoginRestaurantInput,
@@ -155,6 +158,17 @@ const registeredRestaurant: RegisteredRestaurantResponse = {
     createdAt: "2026-12-17T10:00:00.000Z",
   },
   branch: restaurantBranch,
+};
+
+const adminProfile: AdminProfileResponse = {
+  id: "admin-1",
+  firstName: "Nour",
+  lastName: "Adel",
+  email: "nour.adel@example.com",
+  phoneNumber: "+201000000001",
+  profileImageUrl: null,
+  createdAt: "2026-08-21T10:00:00.000Z",
+  updatedAt: null,
 };
 
 const refreshToken: IssuedRefreshToken = {
@@ -274,6 +288,12 @@ const setup = () => {
         restaurantProfile,
     ),
   };
+  const admins = {
+    findProfileByUserId: vi.fn(
+      async (_userId: string): Promise<AdminProfileResponse | null> =>
+        adminProfile,
+    ),
+  };
   const hasher = {
     hash: vi.fn(async () => "hashed-password"),
     verify: vi.fn(
@@ -296,6 +316,7 @@ const setup = () => {
     customers as unknown as CustomersService,
     drivers as unknown as DriversService,
     restaurants as unknown as RestaurantsService,
+    admins as unknown as AdminsService,
     hasher as unknown as PasswordHasher,
     tokens as unknown as TokenService,
   );
@@ -307,6 +328,7 @@ const setup = () => {
     customers,
     drivers,
     restaurants,
+    admins,
     hasher,
     tokens,
   };
@@ -1703,6 +1725,213 @@ describe("AuthService", () => {
       authRepository.findRefreshTokenByHash.mockResolvedValue(storedToken());
 
       await service.logoutRestaurant("raw-old-token");
+
+      expect(tokens.hashRefreshToken).toHaveBeenCalledExactlyOnceWith(
+        "raw-old-token",
+      );
+      expect(authRepository.revokeTokenChain).toHaveBeenCalledExactlyOnceWith(
+        "token-old",
+        REVOKED_REASONS.logout,
+      );
+    });
+  });
+
+  describe("loginAdmin", () => {
+    const loginInput: LoginAdminInput = {
+      email: "Nour.Adel@Example.com",
+      password: "StrongPassword123!",
+    };
+    const asUser = (overrides: Partial<UserRow>): UserRow =>
+      ({ ...createdUser, ...overrides }) as UserRow;
+
+    const expectNothingIssued = (fakes: ReturnType<typeof setup>): void => {
+      expect(fakes.authRepository.createRefreshToken).not.toHaveBeenCalled();
+      expect(fakes.tokens.signAccessToken).not.toHaveBeenCalled();
+    };
+
+    it("returns the admin profile and both tokens, signed with the Admin role", async () => {
+      const { service, authRepository, admins, tokens } = setup();
+      authRepository.findUserByNormalizedEmail.mockResolvedValue(createdUser);
+
+      const result = await service.loginAdmin(loginInput, context);
+
+      expect(result).toStrictEqual({
+        admin: adminProfile,
+        accessToken: "access-token",
+        refreshToken,
+      });
+      expect(
+        authRepository.findUserByNormalizedEmail,
+      ).toHaveBeenCalledExactlyOnceWith("nour.adel@example.com");
+      expect(admins.findProfileByUserId).toHaveBeenCalledExactlyOnceWith(
+        "user-1",
+      );
+      expect(authRepository.createRefreshToken).toHaveBeenCalledExactlyOnceWith({
+        userId: "user-1",
+        tokenHash: "refresh-token-hash",
+        expiresAt: refreshToken.expiresAt,
+        ipAddress: "203.0.113.7",
+      });
+      expect(tokens.signAccessToken).toHaveBeenCalledExactlyOnceWith({
+        userId: "user-1",
+        role: ROLE_NAMES.admin,
+      });
+    });
+
+    it("throws InvalidCredentialsError for a user with another actor's profile but no admin profile", async () => {
+      const fakes = setup();
+      fakes.authRepository.findUserByNormalizedEmail.mockResolvedValue(
+        createdUser,
+      );
+      fakes.admins.findProfileByUserId.mockResolvedValue(null);
+
+      await expect(
+        fakes.service.loginAdmin(loginInput, context),
+      ).rejects.toBeInstanceOf(InvalidCredentialsError);
+      expectNothingIssued(fakes);
+    });
+
+    it("throws InvalidCredentialsError for a wrong password, before looking at the admin profile", async () => {
+      const fakes = setup();
+      fakes.authRepository.findUserByNormalizedEmail.mockResolvedValue(
+        createdUser,
+      );
+      fakes.hasher.verify.mockResolvedValue(false);
+
+      await expect(
+        fakes.service.loginAdmin(loginInput, context),
+      ).rejects.toBeInstanceOf(InvalidCredentialsError);
+      expect(fakes.admins.findProfileByUserId).not.toHaveBeenCalled();
+      expectNothingIssued(fakes);
+    });
+
+    it("throws InvalidCredentialsError for an unknown email, after still verifying a password", async () => {
+      const fakes = setup();
+      fakes.authRepository.findUserByNormalizedEmail.mockResolvedValue(null);
+      fakes.hasher.verify.mockResolvedValue(false);
+
+      await expect(
+        fakes.service.loginAdmin(loginInput, context),
+      ).rejects.toBeInstanceOf(InvalidCredentialsError);
+      expect(fakes.hasher.verify).toHaveBeenCalledExactlyOnceWith(
+        "StrongPassword123!",
+        null,
+      );
+      expect(fakes.admins.findProfileByUserId).not.toHaveBeenCalled();
+      expectNothingIssued(fakes);
+    });
+
+    it("answers a suspended account with no admin profile with 401, not 403, so it doesn't reveal the account", async () => {
+      const fakes = setup();
+      fakes.authRepository.findUserByNormalizedEmail.mockResolvedValue(
+        asUser({ accountStatus: "suspended" }),
+      );
+      fakes.admins.findProfileByUserId.mockResolvedValue(null);
+
+      await expect(
+        fakes.service.loginAdmin(loginInput, context),
+      ).rejects.toBeInstanceOf(InvalidCredentialsError);
+      expectNothingIssued(fakes);
+    });
+
+    it.each<[InactiveAccountStatus, string]>([
+      ["inactive", "ACCOUNT_INACTIVE"],
+      ["locked", "ACCOUNT_LOCKED"],
+      ["suspended", "ACCOUNT_SUSPENDED"],
+    ])(
+      "throws a 403 AccountNotActiveError for a %s admin account with the right password",
+      async (status, code) => {
+        const fakes = setup();
+        fakes.authRepository.findUserByNormalizedEmail.mockResolvedValue(
+          asUser({ accountStatus: status }),
+        );
+
+        const error: unknown = await fakes.service
+          .loginAdmin(loginInput, context)
+          .catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(AccountNotActiveError);
+        expect(error).toMatchObject({ statusCode: 403, code });
+        expectNothingIssued(fakes);
+      },
+    );
+  });
+
+  describe("refreshAdmin", () => {
+    const withStoredToken = (): ReturnType<typeof setup> => {
+      const fakes = setup();
+      fakes.authRepository.findRefreshTokenByHash.mockResolvedValue(
+        storedToken(),
+      );
+      return fakes;
+    };
+
+    it("rotates the token in one transaction and signs an Admin access token", async () => {
+      const { service, tx, authRepository, admins, tokens } = withStoredToken();
+
+      const result = await service.refreshAdmin("raw-old-token", context);
+
+      expect(result).toStrictEqual({ accessToken: "access-token", refreshToken });
+      expect(admins.findProfileByUserId).toHaveBeenCalledExactlyOnceWith(
+        "user-1",
+      );
+      expect(
+        authRepository.revokeRefreshTokenIfActive,
+      ).toHaveBeenCalledExactlyOnceWith(
+        "token-old",
+        { reason: REVOKED_REASONS.rotated, replacedByToken: "token-new" },
+        tx,
+      );
+      expect(tokens.signAccessToken).toHaveBeenCalledExactlyOnceWith({
+        userId: "user-1",
+        role: ROLE_NAMES.admin,
+      });
+    });
+
+    it("throws a 403 NotAnAdminError and rotates nothing when the token belongs to a user with another actor's profile", async () => {
+      const fakes = withStoredToken();
+      fakes.admins.findProfileByUserId.mockResolvedValue(null);
+
+      await expect(
+        fakes.service.refreshAdmin("raw-old-token", context),
+      ).rejects.toBeInstanceOf(NotAnAdminError);
+      expect(fakes.authRepository.revokeTokenChain).not.toHaveBeenCalled();
+      expect(
+        fakes.authRepository.revokeRefreshTokenIfActive,
+      ).not.toHaveBeenCalled();
+      expect(fakes.tokens.signAccessToken).not.toHaveBeenCalled();
+    });
+
+    it("throws a 403 AccountNotActiveError and rotates nothing for a suspended admin", async () => {
+      const fakes = withStoredToken();
+      fakes.authRepository.findUserById.mockResolvedValue({
+        ...createdUser,
+        accountStatus: "suspended",
+      } as UserRow);
+
+      await expect(
+        fakes.service.refreshAdmin("raw-old-token", context),
+      ).rejects.toBeInstanceOf(AccountNotActiveError);
+      expect(
+        fakes.authRepository.revokeRefreshTokenIfActive,
+      ).not.toHaveBeenCalled();
+      expect(fakes.tokens.signAccessToken).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("logoutAdmin", () => {
+    it("resolves and reads nothing without a token", async () => {
+      const { service, authRepository } = setup();
+
+      await expect(service.logoutAdmin(undefined)).resolves.toBeUndefined();
+      expect(authRepository.findRefreshTokenByHash).not.toHaveBeenCalled();
+    });
+
+    it("looks the row up by the token's hash and revokes its chain with reason logout", async () => {
+      const { service, authRepository, tokens } = setup();
+      authRepository.findRefreshTokenByHash.mockResolvedValue(storedToken());
+
+      await service.logoutAdmin("raw-old-token");
 
       expect(tokens.hashRefreshToken).toHaveBeenCalledExactlyOnceWith(
         "raw-old-token",

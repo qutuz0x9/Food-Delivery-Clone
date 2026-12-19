@@ -4,6 +4,7 @@ import { ROLE_NAMES } from "../auth.types.js";
 import {
   accessTokenClaimsSchema,
   changePasswordSchema,
+  loginAdminSchema,
   loginCustomerSchema,
   loginDriverSchema,
   loginRestaurantSchema,
@@ -509,6 +510,45 @@ describe("registerRestaurantSchema", () => {
 
   it("rejects a branch city id that isn't a UUID", () => {
     expect(failedRestaurantFields(withBranch({ cityId: "cairo" }))).toEqual(["branch.cityId"]);
+  });
+});
+
+describe("loginAdminSchema", () => {
+  const validAdminLogin = { email: "nour.adel@example.com", password: "StrongPassword123!" };
+
+  const failedAdminLoginFields = (body: unknown): string[] => {
+    const result = loginAdminSchema.safeParse(body);
+    return result.success ? [] : [...new Set(result.error.issues.map((issue) => issue.path.join(".")))];
+  };
+
+  it("trims the email, keeps its case and doesn't touch the password", () => {
+    expect(loginAdminSchema.safeParse({ email: " Nour.Adel@Example.com ", password: " secret " }).data).toStrictEqual({
+      email: "Nour.Adel@Example.com",
+      password: " secret ",
+    });
+  });
+
+  it("rejects a body with both fields missing", () => {
+    expect(failedAdminLoginFields({}).sort()).toEqual(["email", "password"]);
+  });
+
+  it("rejects an invalid email", () => {
+    expect(failedAdminLoginFields({ ...validAdminLogin, email: "not-an-email" })).toEqual(["email"]);
+  });
+
+  it("accepts a 254-character email and rejects a 255-character one", () => {
+    expect(failedAdminLoginFields({ ...validAdminLogin, email: emailOfLength(254) })).toEqual([]);
+    expect(failedAdminLoginFields({ ...validAdminLogin, email: emailOfLength(255) })).toEqual(["email"]);
+  });
+
+  it("rejects an empty password and accepts a 1-character one", () => {
+    expect(failedAdminLoginFields({ ...validAdminLogin, password: "" })).toEqual(["password"]);
+    expect(failedAdminLoginFields({ ...validAdminLogin, password: "a" })).toEqual([]);
+  });
+
+  it("accepts a 128-character password and rejects a 129-character one", () => {
+    expect(failedAdminLoginFields({ ...validAdminLogin, password: "a".repeat(128) })).toEqual([]);
+    expect(failedAdminLoginFields({ ...validAdminLogin, password: "a".repeat(129) })).toEqual(["password"]);
   });
 });
 

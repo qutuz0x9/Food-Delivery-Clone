@@ -47,6 +47,12 @@ export class NotARestaurantError extends ForbiddenError {
   }
 }
 
+export class NotAnAdminError extends ForbiddenError {
+  constructor() {
+    super();
+  }
+}
+
 export class InvalidRefreshTokenError extends UnauthorizedError {
   constructor(reason: "missing" | "invalid" = "invalid") {
     super(

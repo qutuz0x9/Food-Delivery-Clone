@@ -229,6 +229,8 @@ docs/api/paths/driver.yaml:
     - >-
       #/driverLocation/post/requestBody/content/application~1json/examples/invalidRecordedAt/value/recordedAt
 docs/api/paths/admin.yaml:
+  operation-4xx-response:
+    - '#/logoutAdmin/post/responses'
   no-invalid-media-type-examples:
     - >-
       #/loginAdmin/post/requestBody/content/application~1json/examples/emptyBody/value

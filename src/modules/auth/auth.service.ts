@@ -1,6 +1,7 @@
 import type { PasswordHasher } from "../../common/password-hasher.js";
 import { parseUtcTimestamp } from "../../common/timestamps.js";
 import type { TransactionRunner } from "../../prisma/db.js";
+import type { AdminProfileResponse, AdminsService } from "../admins/index.js";
 import type { CustomerProfile, CustomersService } from "../customers/index.js";
 import type { DriverProfileResponse, DriversService } from "../drivers/index.js";
 import type { RestaurantProfileResponse, RestaurantsService } from "../restaurants/index.js";
@@ -11,6 +12,7 @@ import {
   InvalidAccessTokenError,
   InvalidCredentialsError,
   InvalidRefreshTokenError,
+  NotAnAdminError,
   NotACustomerError,
   NotADriverError,
   NotARestaurantError,
@@ -27,9 +29,11 @@ import {
   ROLE_NAMES,
   type AuthContext,
   type IssuedRefreshToken,
+  type LoginAdminResult,
   type LoginCustomerResult,
   type LoginDriverResult,
   type LoginRestaurantResult,
+  type RefreshAdminResult,
   type RefreshCustomerResult,
   type RefreshDriverResult,
   type RefreshRestaurantResult,
@@ -41,6 +45,7 @@ import {
   type SessionTokens,
 } from "./auth.types.js";
 import type {
+  LoginAdminInput,
   LoginCustomerInput,
   LoginDriverInput,
   LoginRestaurantInput,
@@ -63,7 +68,7 @@ interface ActorLogin<TProfile> {
   readonly session: SessionTokens;
 }
 
-type LoginInput = LoginCustomerInput | LoginDriverInput | LoginRestaurantInput;
+type LoginInput = LoginCustomerInput | LoginDriverInput | LoginRestaurantInput | LoginAdminInput;
 
 export class AuthService {
   private readonly db: TransactionRunner;
@@ -71,11 +76,13 @@ export class AuthService {
   private readonly customers: CustomersService;
   private readonly drivers: DriversService;
   private readonly restaurants: RestaurantsService;
+  private readonly admins: AdminsService;
   private readonly hasher: PasswordHasher;
   private readonly tokens: TokenService;
   private readonly customerActor: SessionActor<CustomerProfile>;
   private readonly driverActor: SessionActor<DriverProfileResponse>;
   private readonly restaurantActor: SessionActor<RestaurantProfileResponse>;
+  private readonly adminActor: SessionActor<AdminProfileResponse>;
 
   constructor(
     db: TransactionRunner,
@@ -83,6 +90,7 @@ export class AuthService {
     customers: CustomersService,
     drivers: DriversService,
     restaurants: RestaurantsService,
+    admins: AdminsService,
     hasher: PasswordHasher,
     tokens: TokenService,
   ) {
@@ -91,6 +99,7 @@ export class AuthService {
     this.customers = customers;
     this.drivers = drivers;
     this.restaurants = restaurants;
+    this.admins = admins;
     this.hasher = hasher;
     this.tokens = tokens;
     this.customerActor = {
@@ -110,6 +119,12 @@ export class AuthService {
       role: ROLE_NAMES.restaurant,
       findProfile: (userId) => this.restaurants.findProfileByUserId(userId),
       notThisActor: () => new NotARestaurantError(),
+      hidesMissingProfileOnLogin: true,
+    };
+    this.adminActor = {
+      role: ROLE_NAMES.admin,
+      findProfile: (userId) => this.admins.findProfileByUserId(userId),
+      notThisActor: () => new NotAnAdminError(),
       hidesMissingProfileOnLogin: true,
     };
   }
@@ -306,6 +321,18 @@ export class AuthService {
     return { restaurant: profile, ...session };
   }
 
+  async loginAdmin(
+    input: LoginAdminInput,
+    context: RequestContext,
+  ): Promise<LoginAdminResult> {
+    const { profile, session } = await this.login(
+      this.adminActor,
+      input,
+      context,
+    );
+    return { admin: profile, ...session };
+  }
+
   refreshCustomer(
     refreshToken: string | undefined,
     context: RequestContext,
@@ -327,6 +354,13 @@ export class AuthService {
     return this.refresh(this.restaurantActor, refreshToken, context);
   }
 
+  refreshAdmin(
+    refreshToken: string | undefined,
+    context: RequestContext,
+  ): Promise<RefreshAdminResult> {
+    return this.refresh(this.adminActor, refreshToken, context);
+  }
+
   logoutCustomer(refreshToken: string | undefined): Promise<void> {
     return this.logout(refreshToken);
   }
@@ -336,6 +370,10 @@ export class AuthService {
   }
 
   logoutRestaurant(refreshToken: string | undefined): Promise<void> {
+    return this.logout(refreshToken);
+  }
+
+  logoutAdmin(refreshToken: string | undefined): Promise<void> {
     return this.logout(refreshToken);
   }
 

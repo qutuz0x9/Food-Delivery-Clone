@@ -1,3 +1,4 @@
+import type { AdminProfileResponse } from "../admins/index.js";
 import type { DriverProfileResponse } from "../drivers/index.js";
 import type { RegisteredRestaurantResponse, RestaurantProfileResponse } from "../restaurants/index.js";
 import type { UserRow } from "./auth.repository.js";
@@ -83,6 +84,14 @@ export interface LoginRestaurantResult {
 }
 
 export type RefreshRestaurantResult = SessionTokens;
+
+export interface LoginAdminResult {
+  readonly admin: AdminProfileResponse;
+  readonly accessToken: string;
+  readonly refreshToken: IssuedRefreshToken;
+}
+
+export type RefreshAdminResult = SessionTokens;
 
 export const REVOKED_REASONS = {
   rotated: "rotated",
