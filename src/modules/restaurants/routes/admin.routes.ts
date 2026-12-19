@@ -8,5 +8,7 @@ export const buildAdminRestaurantsRouter = (controller: AdminRestaurantsControll
   const router = Router();
   router.get("/", validate({ query: adminRestaurantListQuerySchema }), controller.list);
   router.get("/:restaurantId", validate({ params: restaurantParamsSchema }), controller.getOne);
+  router.post("/:restaurantId/approve", validate({ params: restaurantParamsSchema }), controller.approve);
+  router.post("/:restaurantId/reject", validate({ params: restaurantParamsSchema }), controller.reject);
   return router;
 };

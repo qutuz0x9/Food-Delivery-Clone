@@ -1,9 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import type { DbClient, TransactionRunner, Tx } from "../../../prisma/db.js";
 import { EmailAlreadyExistsError, InvalidCurrentPasswordError } from "../../auth/auth.errors.js";
+import type { AuditActor, AuditEntry, AuditService } from "../../audit/index.js";
 import type { AccountsService, UserContactChanges } from "../../auth/index.js";
 import type { CitiesService } from "../../cities/index.js";
-import { BranchCityNotAvailableError, RestaurantNotFoundError } from "../restaurants.errors.js";
+import {
+  BranchCityNotAvailableError,
+  RestaurantNotFoundError,
+  RestaurantNotPendingError,
+} from "../restaurants.errors.js";
 import type { RestaurantsRepository } from "../restaurants.repository.js";
 import { RestaurantsService } from "../restaurants.service.js";
 import type {
@@ -110,12 +115,21 @@ const setup = () => {
         _page: { page: number; limit: number },
       ): Promise<{ rows: AdminRestaurantRow[]; totalItems: number }> => ({ rows: [adminRow], totalItems: 41 }),
     ),
+    setStatusIfPending: vi.fn(
+      async (_restaurantId: string, _status: string, _client?: DbClient): Promise<boolean> => true,
+    ),
+    findSummaryForAdmin: vi.fn(
+      async (_restaurantId: string, _client?: DbClient): Promise<AdminRestaurantRow | null> => adminRow,
+    ),
     findByIdForAdmin: vi.fn(
       async (_restaurantId: string): Promise<AdminRestaurantDetailRow | null> =>
         ({ ...restaurantRow, user: adminUser }) as unknown as AdminRestaurantDetailRow,
     ),
   };
   const cities = { isActive: vi.fn(async (_cityId: string): Promise<boolean> => true) };
+  const audit = {
+    record: vi.fn(async (_actor: AuditActor, _entry: AuditEntry, _tx: unknown): Promise<void> => undefined),
+  };
   const accounts = {
     verifyPassword: vi.fn(async (_userId: string, _password: string): Promise<void> => undefined),
     updateContact: vi.fn(
@@ -127,8 +141,9 @@ const setup = () => {
     repository as unknown as RestaurantsRepository,
     cities as unknown as CitiesService,
     accounts as unknown as AccountsService,
+    audit as unknown as AuditService,
   );
-  return { service, tx, db, repository, cities, accounts };
+  return { service, tx, db, repository, cities, accounts, audit };
 };
 
 describe("RestaurantsService", () => {
@@ -433,6 +448,68 @@ describe("RestaurantsService", () => {
 
       await expect(service.getForAdmin("restaurant-9")).rejects.toBeInstanceOf(RestaurantNotFoundError);
       expect(repository.findBranches).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("decideRegistration", () => {
+    const actor: AuditActor = { userId: "admin-1", ipAddress: "203.0.113.7", userAgent: "unknown", requestId: "req-1" };
+
+    it.each([
+      ["approve", "approved", "restaurant.approve"],
+      ["reject", "rejected", "restaurant.reject"],
+    ] as const)("%s: changes a pending restaurant, audits pending → %s in the transaction, returns the summary", async (decision, status, action) => {
+      const { service, tx, db, repository, audit } = setup();
+      repository.findSummaryForAdmin.mockResolvedValue({ ...adminRow, status } as AdminRestaurantRow);
+
+      const result = await service.decideRegistration("restaurant-1", decision, actor);
+
+      expect(db.transaction).toHaveBeenCalledTimes(1);
+      expect(repository.setStatusIfPending).toHaveBeenCalledExactlyOnceWith("restaurant-1", status, tx);
+      expect(audit.record).toHaveBeenCalledExactlyOnceWith(
+        actor,
+        {
+          action,
+          entityName: "restaurants",
+          entityId: "restaurant-1",
+          oldValue: { status: "pending" },
+          newValue: { status },
+        },
+        tx,
+      );
+      expect(repository.findSummaryForAdmin).toHaveBeenCalledExactlyOnceWith("restaurant-1", tx);
+      expect(result).toMatchObject({ id: "restaurant-1", status, accountStatus: "active", branchCount: 2 });
+    });
+
+    it("writes the audit row only after the status changed", async () => {
+      const { service, repository, audit } = setup();
+
+      await service.decideRegistration("restaurant-1", "approve", actor);
+
+      expect(repository.setStatusIfPending.mock.invocationCallOrder[0]).toBeLessThan(
+        audit.record.mock.invocationCallOrder[0] ?? 0,
+      );
+    });
+
+    it("throws RestaurantNotPendingError and writes no audit row when the restaurant exists but isn't pending", async () => {
+      const { service, tx, repository, audit } = setup();
+      repository.setStatusIfPending.mockResolvedValue(false);
+
+      await expect(service.decideRegistration("restaurant-1", "approve", actor)).rejects.toBeInstanceOf(
+        RestaurantNotPendingError,
+      );
+      expect(repository.findSummaryForAdmin).toHaveBeenCalledExactlyOnceWith("restaurant-1", tx);
+      expect(audit.record).not.toHaveBeenCalled();
+    });
+
+    it("throws RestaurantNotFoundError and writes no audit row for an unknown or deleted restaurant", async () => {
+      const { service, repository, audit } = setup();
+      repository.setStatusIfPending.mockResolvedValue(false);
+      repository.findSummaryForAdmin.mockResolvedValue(null);
+
+      await expect(service.decideRegistration("restaurant-9", "reject", actor)).rejects.toBeInstanceOf(
+        RestaurantNotFoundError,
+      );
+      expect(audit.record).not.toHaveBeenCalled();
     });
   });
 });

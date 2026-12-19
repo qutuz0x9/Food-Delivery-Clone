@@ -2,6 +2,7 @@ import type { Request } from "express";
 import { createRateLimiter } from "../../middlewares/rate-limit.js";
 import { db } from "../../prisma/db.js";
 import { accountsService, restaurantRefreshCookie } from "../auth/accounts.module.js";
+import { auditService } from "../audit/index.js";
 import { citiesService } from "../cities/index.js";
 import { AdminRestaurantsController } from "./controllers/admin.controller.js";
 import { RestaurantProfileController } from "./controllers/restaurant.controller.js";
@@ -17,6 +18,7 @@ export const restaurantsService = new RestaurantsService(
   new RestaurantsRepository(db),
   citiesService,
   accountsService,
+  auditService,
 );
 
 export const cuisinesRouter = buildCuisinesRouter(new PublicRestaurantsController(restaurantsService));

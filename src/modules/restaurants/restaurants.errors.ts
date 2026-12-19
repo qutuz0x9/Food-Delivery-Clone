@@ -1,8 +1,14 @@
-import { NotFoundError, ValidationError } from "../../common/errors/http-errors.js";
+import { ConflictError, NotFoundError, ValidationError } from "../../common/errors/http-errors.js";
 
 export class RestaurantNotFoundError extends NotFoundError {
   constructor() {
     super("Restaurant profile not found", "RESTAURANT_NOT_FOUND");
+  }
+}
+
+export class RestaurantNotPendingError extends ConflictError {
+  constructor() {
+    super("Only a pending restaurant registration can be approved or rejected", "RESTAURANT_NOT_PENDING");
   }
 }
 

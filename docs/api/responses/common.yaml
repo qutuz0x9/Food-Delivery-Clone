@@ -131,6 +131,13 @@ Conflict:
             message: A city with this name already exists in this country
             error:
               code: CITY_ALREADY_EXISTS
+        restaurantNotPending:
+          summary: The restaurant registration was already decided
+          value:
+            success: false
+            message: Only a pending restaurant registration can be approved or rejected
+            error:
+              code: RESTAURANT_NOT_PENDING
         offerNoLongerAvailable:
           summary: The delivery request was accepted by another driver, withdrawn or expired
           value:

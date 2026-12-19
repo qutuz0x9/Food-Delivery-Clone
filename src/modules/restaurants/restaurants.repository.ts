@@ -140,6 +140,27 @@ export class RestaurantsRepository {
     return { rows, totalItems };
   }
 
+  // The status check is part of the write: two decisions at once can't both pass it.
+  async setStatusIfPending(
+    restaurantId: string,
+    status: NonNullable<RestaurantRow["status"]>,
+    client: DbClient = this.db,
+  ): Promise<boolean> {
+    const changed = await client.orm.public.Restaurant.where({ id: restaurantId, status: RESTAURANT_STATUSES.pending })
+      .where((r) => r.user.some((user) => user.deletedAt.isNull()))
+      .updateAndCount({ status, updatedAt: nowTimestamp() });
+    return changed === 1;
+  }
+
+  async findSummaryForAdmin(restaurantId: string, client: DbClient = this.db): Promise<AdminRestaurantRow | null> {
+    const restaurant = await client.orm.public.Restaurant.where({ id: restaurantId })
+      .where((r) => r.user.some((user) => user.deletedAt.isNull()))
+      .include("user", (user) => user.select("email", "phoneNumber", "accountStatus"))
+      .include("branches", (branches) => branches.count())
+      .first();
+    return restaurant;
+  }
+
   async findByIdForAdmin(restaurantId: string, client: DbClient = this.db): Promise<AdminRestaurantDetailRow | null> {
     const restaurant = await client.orm.public.Restaurant.where({ id: restaurantId })
       .where((r) => r.user.some((user) => user.deletedAt.isNull()))

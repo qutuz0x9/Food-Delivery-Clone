@@ -7,9 +7,10 @@ import { errorHandler } from "../../../middlewares/error-handler.js";
 import { requireRole } from "../../../middlewares/require-role.js";
 import { ROLE_NAMES, type AuthContext } from "../../auth/auth.types.js";
 import { AdminRestaurantsController } from "../controllers/admin.controller.js";
-import { RestaurantNotFoundError } from "../restaurants.errors.js";
+import { RestaurantNotFoundError, RestaurantNotPendingError } from "../restaurants.errors.js";
+import type { AuditActor } from "../../audit/index.js";
 import type { RestaurantsService } from "../restaurants.service.js";
-import type { AdminRestaurantDetail, AdminRestaurantSummary } from "../restaurants.types.js";
+import type { AdminRestaurantDetail, AdminRestaurantSummary, RegistrationDecision } from "../restaurants.types.js";
 import type { AdminRestaurantListQuery } from "../restaurants.validation.js";
 import { buildAdminRestaurantsRouter } from "../routes/admin.routes.js";
 
@@ -52,17 +53,25 @@ const setup = ({ caller = { userId: USER_ID, role: ROLE_NAMES.admin } }: { calle
   const authenticate = vi.fn(async (_accessToken: string): Promise<AuthContext> => caller);
   const listForAdmin = vi.fn(async (_query: AdminRestaurantListQuery): Promise<Page<AdminRestaurantSummary>> => page);
   const getForAdmin = vi.fn(async (_restaurantId: string): Promise<AdminRestaurantDetail> => detail);
+  const decideRegistration = vi.fn(
+    async (_restaurantId: string, _decision: RegistrationDecision, _actor: AuditActor): Promise<AdminRestaurantSummary> =>
+      summary,
+  );
   const app = express();
+  app.use((req, _res, next) => {
+    req.id = "req-1";
+    next();
+  });
   app.use(
     BASE,
     createAuthenticate({ authenticate }),
     requireRole(ROLE_NAMES.admin),
     buildAdminRestaurantsRouter(
-      new AdminRestaurantsController({ listForAdmin, getForAdmin } as unknown as RestaurantsService),
+      new AdminRestaurantsController({ listForAdmin, getForAdmin, decideRegistration } as unknown as RestaurantsService),
     ),
   );
   app.use(errorHandler);
-  return { app, listForAdmin, getForAdmin };
+  return { app, listForAdmin, getForAdmin, decideRegistration };
 };
 
 const auth = { Authorization: "Bearer access-token" };
@@ -162,5 +171,64 @@ describe("GET /admin/restaurants/:restaurantId", () => {
 
     expect(res.status).toBe(403);
     expect(getForAdmin).not.toHaveBeenCalled();
+  });
+});
+
+describe.each(["approve", "reject"] as const)("POST /admin/restaurants/:restaurantId/%s", (decision) => {
+  const url = `${BASE}/${RESTAURANT_ID}/${decision}`;
+
+  it("answers 200 with the restaurant and passes the decision and the actor built from the request", async () => {
+    const { app, decideRegistration } = setup();
+
+    const res = await request(app).post(url).set(auth).set("User-Agent", "AdminPanel/1.0").send({ reason: "ignored" });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toStrictEqual({
+      success: true,
+      message: "Restaurant status updated successfully",
+      data: { restaurant: summary },
+    });
+    expect(decideRegistration).toHaveBeenCalledExactlyOnceWith(RESTAURANT_ID, decision, {
+      userId: USER_ID,
+      ipAddress: expect.any(String),
+      userAgent: "AdminPanel/1.0",
+      requestId: "req-1",
+    });
+  });
+
+  it("answers 400 on restaurantId when it isn't a UUID, and never decides", async () => {
+    const { app, decideRegistration } = setup();
+
+    const res = await request(app).post(`${BASE}/42/${decision}`).set(auth);
+
+    expect(res.status).toBe(400);
+    expect(Object.keys(res.body.error.fields)).toEqual(["restaurantId"]);
+    expect(decideRegistration).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [new RestaurantNotFoundError(), 404, "RESTAURANT_NOT_FOUND"],
+    [new RestaurantNotPendingError(), 409, "RESTAURANT_NOT_PENDING"],
+  ])("answers %s with its status and code", async (error, status, code) => {
+    const { app, decideRegistration } = setup();
+    decideRegistration.mockRejectedValueOnce(error);
+
+    const res = await request(app).post(url).set(auth);
+
+    expect(res.status).toBe(status);
+    expect(res.body.error.code).toBe(code);
+  });
+
+  it("answers 401 without a token and 403 for a customer, and never decides", async () => {
+    const asGuest = setup();
+    const asOther = setup({ caller: asCustomer });
+
+    const unauthenticated = await request(asGuest.app).post(url);
+    const forbidden = await request(asOther.app).post(url).set(auth);
+
+    expect(unauthenticated.status).toBe(401);
+    expect(forbidden.status).toBe(403);
+    expect(asGuest.decideRegistration).not.toHaveBeenCalled();
+    expect(asOther.decideRegistration).not.toHaveBeenCalled();
   });
 });
