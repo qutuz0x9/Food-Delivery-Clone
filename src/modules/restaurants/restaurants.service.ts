@@ -113,6 +113,12 @@ export class RestaurantsService {
     );
   }
 
+  async requireIdByUserId(userId: string): Promise<string> {
+    const restaurant = await this.restaurantsRepository.findByUserId(userId);
+    if (!restaurant) throw new RestaurantNotFoundError();
+    return restaurant.id;
+  }
+
   async getProfile(userId: string): Promise<RestaurantProfileResponse> {
     const profile = await this.findProfileByUserId(userId);
     if (!profile) throw new RestaurantNotFoundError();

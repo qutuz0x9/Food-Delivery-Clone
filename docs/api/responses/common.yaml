@@ -178,6 +178,20 @@ Conflict:
             message: This restaurant already has a cuisine with this name
             error:
               code: CUISINE_ALREADY_EXISTS
+        menuCategoryNameAlreadyExists:
+          summary: An active menu category of this restaurant already uses this name (create, rename or reactivate)
+          value:
+            success: false
+            message: An active menu category already uses this name
+            error:
+              code: MENU_CATEGORY_NAME_ALREADY_EXISTS
+        menuCategoryHasItems:
+          summary: The menu category still has menu items, so it can't be deleted
+          value:
+            success: false
+            message: "This menu category still has menu items; hide it with isActive: false instead"
+            error:
+              code: MENU_CATEGORY_HAS_ITEMS
         offerNoLongerAvailable:
           summary: The delivery request was accepted by another driver, withdrawn or expired
           value:
@@ -370,6 +384,13 @@ NotFound:
             message: Branch not found
             error:
               code: BRANCH_NOT_FOUND
+        menuCategoryNotFound:
+          summary: No menu category with this id belongs to the authenticated restaurant
+          value:
+            success: false
+            message: Menu category not found
+            error:
+              code: MENU_CATEGORY_NOT_FOUND
         cuisineNotFound:
           summary: No cuisine tag with this id belongs to the authenticated restaurant
           value:

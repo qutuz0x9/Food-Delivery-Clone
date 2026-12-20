@@ -63,20 +63,6 @@ docs/api/paths/restaurant.yaml:
     - >-
       #/branchAvailability/patch/requestBody/content/application~1json/examples/invalidAvailabilityStatus/value/availabilityStatus
     - >-
-      #/restaurantMenuCategories/post/requestBody/content/application~1json/examples/missingName/value
-    - >-
-      #/restaurantMenuCategories/post/requestBody/content/application~1json/examples/nameTooLong/value/name
-    - >-
-      #/restaurantMenuCategories/post/requestBody/content/application~1json/examples/displayOrderWrongType/value/displayOrder
-    - >-
-      #/restaurantMenuCategories/post/requestBody/content/application~1json/examples/isActiveWrongType/value/isActive
-    - >-
-      #/restaurantMenuCategory/patch/requestBody/content/application~1json/examples/nameTooLong/value/name
-    - >-
-      #/restaurantMenuCategory/patch/requestBody/content/application~1json/examples/displayOrderWrongType/value/displayOrder
-    - >-
-      #/restaurantMenuCategory/patch/requestBody/content/application~1json/examples/isActiveWrongType/value/isActive
-    - >-
       #/restaurantCuisines/post/requestBody/content/application~1json/examples/missingName/value
     - >-
       #/restaurantCuisines/post/requestBody/content/application~1json/examples/blankName/value/name
@@ -458,6 +444,22 @@ docs/api/paths/menu.yaml:
       #/restaurantMenuItemOptionValue/patch/requestBody/content/application~1json/examples/emptyBody/value
     - >-
       #/restaurantMenuItemOptionValue/patch/requestBody/content/application~1json/examples/priceAdjustmentWrongType/value/priceAdjustment
+    - >-
+      #/restaurantMenuCategories/post/requestBody/content/application~1json/examples/missingName/value
+    - >-
+      #/restaurantMenuCategories/post/requestBody/content/application~1json/examples/nameTooLong/value/name
+    - >-
+      #/restaurantMenuCategories/post/requestBody/content/application~1json/examples/displayOrderWrongType/value/displayOrder
+    - >-
+      #/restaurantMenuCategories/post/requestBody/content/application~1json/examples/isActiveWrongType/value/isActive
+    - >-
+      #/restaurantMenuCategory/patch/requestBody/content/application~1json/examples/nameTooLong/value/name
+    - >-
+      #/restaurantMenuCategory/patch/requestBody/content/application~1json/examples/displayOrderWrongType/value/displayOrder
+    - >-
+      #/restaurantMenuCategory/patch/requestBody/content/application~1json/examples/isActiveWrongType/value/isActive
+    - >-
+      #/restaurantMenuCategory/patch/requestBody/content/application~1json/examples/emptyBody/value
 docs/api/paths/promotion.yaml:
   no-invalid-media-type-examples:
     - >-
