@@ -2246,8 +2246,9 @@ restaurantCuisines:
     summary: List own cuisine tags
 
     description: |
-      Returns the restaurant's cuisine tags, including hidden ones. They describe what the restaurant
-      serves and are separate from menu categories.
+      Returns the authenticated restaurant's cuisine tags (`restaurant_categories`), hidden ones
+      (`isActive: false`) included, oldest first. They describe what the restaurant serves and are
+      separate from menu categories (`menu_categories`, served at `/restaurants/me/categories`).
 
     operationId: listCuisines
 
@@ -2278,6 +2279,9 @@ restaurantCuisines:
       "403":
         $ref: "../responses/common.yaml#/Forbidden"
 
+      "404":
+        $ref: "../responses/common.yaml#/NotFound"
+
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"
 
@@ -2287,7 +2291,11 @@ restaurantCuisines:
 
     summary: Add a cuisine tag
 
-    description: Adds a cuisine tag. The name must be unique among the restaurant's tags (`409`).
+    description: |
+      Adds a cuisine tag to the authenticated restaurant. The name is trimmed and must be unique among
+      the restaurant's tags, compared exactly (`@@unique([restaurantId, name])`), so "Grills" and
+      "grills" are two tags; a taken name answers `409 CUISINE_ALREADY_EXISTS`. `isActive` defaults to
+      true. Only active tags of approved restaurants appear in the public `GET /cuisines` list.
 
     operationId: createCuisine
 
@@ -2312,6 +2320,11 @@ restaurantCuisines:
               summary: "`name` is empty (400)"
               value:
                 name: ""
+            invalidIsActive:
+              summary: "`isActive` is text instead of true/false (400)"
+              value:
+                name: Grills
+                isActive: "yes"
 
     responses:
       "201":
@@ -2340,6 +2353,9 @@ restaurantCuisines:
       "403":
         $ref: "../responses/common.yaml#/Forbidden"
 
+      "404":
+        $ref: "../responses/common.yaml#/NotFound"
+
       "409":
         $ref: "../responses/common.yaml#/Conflict"
 
@@ -2364,8 +2380,10 @@ restaurantCuisine:
     summary: Update a cuisine tag
 
     description: |
-      Renames a tag or shows or hides it. The name must stay unique among the restaurant's tags
-      (`409`).
+      Renames a tag or shows or hides it (`isActive: false` removes it from the public
+      `GET /cuisines` list). Only the sent fields change, and at least one must be sent. The name must
+      stay unique among the restaurant's tags (`409 CUISINE_ALREADY_EXISTS`). A tag of another
+      restaurant answers `404 CUISINE_NOT_FOUND`.
 
     operationId: updateCuisine
 
@@ -2433,7 +2451,10 @@ restaurantCuisine:
 
     summary: Delete a cuisine tag
 
-    description: Permanently removes a cuisine tag.
+    description: |
+      Permanently removes a cuisine tag (no other table references `restaurant_categories`). To keep it
+      but hide it from customers, send `isActive: false` with `PATCH` instead. A tag of another
+      restaurant answers `404 CUISINE_NOT_FOUND`.
 
     operationId: deleteCuisine
 

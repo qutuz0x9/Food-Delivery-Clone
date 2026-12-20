@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   toAdminRestaurantDetail,
   toAdminRestaurantSummary,
+  toCuisineResponse,
   toOperatingHourResponse,
   toRestaurantBranchResponse,
   toRestaurantProfileResponse,
 } from "../restaurants.mapper.js";
-import type { BranchCity, BranchRow, OperatingHourRow, RestaurantRow } from "../restaurants.types.js";
+import type { BranchCity, BranchRow, CuisineRow, OperatingHourRow, RestaurantRow } from "../restaurants.types.js";
 
 const restaurantRow = {
   id: "restaurant-1",
@@ -183,5 +184,36 @@ describe("toOperatingHourResponse", () => {
     const result = toOperatingHourResponse(row);
 
     expect(result).toStrictEqual({ id: "hour-2", dayOfWeek: 6, opensAt: null, closesAt: null, isClosed: true });
+  });
+});
+
+describe("toCuisineResponse", () => {
+  it("lists only the response fields, with ISO timestamps", () => {
+    const row = {
+      id: "cuisine-1",
+      restaurantId: "restaurant-1",
+      name: "Grills",
+      isActive: false,
+      createdAt: "2026-12-20 10:00:00",
+      updatedAt: "2026-12-20 11:30:00.5",
+    } as unknown as CuisineRow;
+
+    const result = toCuisineResponse(row);
+
+    expect(result).toStrictEqual({
+      id: "cuisine-1",
+      name: "Grills",
+      isActive: false,
+      createdAt: "2026-12-20T10:00:00.000Z",
+      updatedAt: "2026-12-20T11:30:00.500Z",
+    });
+  });
+
+  it("keeps a null updatedAt", () => {
+    const row = { id: "c", name: "Grills", isActive: true, createdAt: "2026-12-20 10:00:00", updatedAt: null } as unknown as CuisineRow;
+
+    const result = toCuisineResponse(row);
+
+    expect(result.updatedAt).toBeNull();
   });
 });

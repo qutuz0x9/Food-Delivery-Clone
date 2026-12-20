@@ -94,6 +94,8 @@ docs/api/paths/restaurant.yaml:
       #/restaurantOperatingHours/put/requestBody/content/application~1json/examples/invalidOpensAt/value/operatingHours/0/opensAt
     - >-
       #/restaurantOperatingHour/patch/requestBody/content/application~1json/examples/emptyBody/value
+    - >-
+      #/restaurantCuisines/post/requestBody/content/application~1json/examples/invalidIsActive/value/isActive
 docs/api/paths/customer.yaml:
   operation-4xx-response:
     - '#/logoutCustomer/post/responses'
