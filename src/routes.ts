@@ -5,7 +5,7 @@ import { authRouter, restaurantAuthRouter } from "./modules/auth/auth.module.js"
 import { authenticate, ROLE_NAMES } from "./modules/auth/index.js";
 import { adminCitiesRouter, citiesRouter } from "./modules/cities/cities.module.js";
 import { customersRouter } from "./modules/customers/customers.module.js";
-import { menuCategoriesRouter, menuItemsRouter } from "./modules/menu/menu.module.js";
+import { menuCategoriesRouter, menuItemsRouter, menuOptionsRouter } from "./modules/menu/menu.module.js";
 import { adminDriversRouter, driversRouter } from "./modules/drivers/drivers.module.js";
 import { paymentMethodsRouter } from "./modules/payments/payments.module.js";
 import {
@@ -29,6 +29,12 @@ apiRouter.use(
   branchOperatingHoursRouter,
 );
 apiRouter.use("/restaurants/me/branches", authenticate, requireRole(ROLE_NAMES.restaurant), restaurantBranchesRouter);
+apiRouter.use(
+  "/restaurants/me/menu-items/:itemId/options",
+  authenticate,
+  requireRole(ROLE_NAMES.restaurant),
+  menuOptionsRouter,
+);
 apiRouter.use("/restaurants/me/menu-items", authenticate, requireRole(ROLE_NAMES.restaurant), menuItemsRouter);
 apiRouter.use("/restaurants/me/categories", authenticate, requireRole(ROLE_NAMES.restaurant), menuCategoriesRouter);
 apiRouter.use("/restaurants/me/cuisines", authenticate, requireRole(ROLE_NAMES.restaurant), restaurantCuisinesRouter);

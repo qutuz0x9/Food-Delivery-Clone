@@ -4,6 +4,10 @@ import type {
   MenuCategoryRow,
   MenuItemDetailResponse,
   MenuItemExtras,
+  MenuItemOptionGroupResponse,
+  MenuItemOptionGroupRow,
+  MenuItemOptionValueResponse,
+  MenuItemOptionValueRow,
   MenuItemRow,
   MenuItemSummaryResponse,
 } from "./menu.types.js";
@@ -16,6 +20,25 @@ export const toMenuCategoryResponse = (category: MenuCategoryRow): MenuCategoryR
   displayOrder: category.displayOrder,
   isActive: category.isActive,
   createdAt: toIsoString(category.createdAt),
+});
+
+export const toOptionValueResponse = (value: MenuItemOptionValueRow): MenuItemOptionValueResponse => ({
+  id: value.id,
+  name: value.name,
+  priceAdjustment: Number(value.priceAdjustment),
+  displayOrder: value.displayOrder,
+});
+
+export const toOptionGroupResponse = (
+  group: MenuItemOptionGroupRow,
+  values: readonly MenuItemOptionValueRow[],
+): MenuItemOptionGroupResponse => ({
+  id: group.id,
+  name: group.name,
+  minSelection: group.minSelection,
+  maxSelection: group.maxSelection,
+  isRequired: group.isRequired,
+  values: values.filter((value) => value.optionGroupId === group.id).map((value) => toOptionValueResponse(value)),
 });
 
 export const toMenuItemSummary = (
@@ -49,21 +72,7 @@ export const toMenuItemDetail = (
   isActive: item.isActive,
   preparationTime: item.preparationTime,
   images: images.map((image) => ({ id: image.id, imageUrl: image.imageUrl, displayOrder: image.displayOrder })),
-  optionGroups: optionGroups.map((group) => ({
-    id: group.id,
-    name: group.name,
-    minSelection: group.minSelection,
-    maxSelection: group.maxSelection,
-    isRequired: group.isRequired,
-    values: optionValues
-      .filter((value) => value.optionGroupId === group.id)
-      .map((value) => ({
-        id: value.id,
-        name: value.name,
-        priceAdjustment: Number(value.priceAdjustment),
-        displayOrder: value.displayOrder,
-      })),
-  })),
+  optionGroups: optionGroups.map((group) => toOptionGroupResponse(group, optionValues)),
   createdAt: toIsoString(item.createdAt),
   updatedAt: toIsoString(item.updatedAt),
 });

@@ -1090,12 +1090,15 @@ OptionValueInput:
     name:
       type: string
       minLength: 1
+      maxLength: 100
       description: Option name. Must be unique within the group.
       example: Large
 
     priceAdjustment:
       type: number
       format: double
+      minimum: -99999999.99
+      maximum: 99999999.99
       default: 0
       description: Price change when chosen. May be negative.
       example: 20
@@ -1115,6 +1118,7 @@ CreateOptionGroupRequest:
     name:
       type: string
       minLength: 1
+      maxLength: 100
       description: Group name. Must be unique within the item.
       example: Size
 
@@ -1151,6 +1155,7 @@ UpdateOptionGroupRequest:
     name:
       type: string
       minLength: 1
+      maxLength: 100
       description: Group name. Must be unique within the item.
       example: Size
 
@@ -1251,12 +1256,15 @@ UpdateOptionValueRequest:
     name:
       type: string
       minLength: 1
+      maxLength: 100
       description: Option name. Must be unique within the group.
       example: Large
 
     priceAdjustment:
       type: number
       format: double
+      minimum: -99999999.99
+      maximum: 99999999.99
       default: 0
       description: Price change when chosen. May be negative.
       example: 20

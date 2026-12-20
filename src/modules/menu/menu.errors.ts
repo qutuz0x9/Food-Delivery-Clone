@@ -44,3 +44,50 @@ export class MenuItemCategoryNotAvailableError extends ValidationError {
     super({ categoryId: "Menu category not found or not active" });
   }
 }
+
+export class OptionGroupNotFoundError extends NotFoundError {
+  constructor() {
+    super("Option group not found", "OPTION_GROUP_NOT_FOUND");
+  }
+}
+
+export class OptionValueNotFoundError extends NotFoundError {
+  constructor() {
+    super("Option value not found", "OPTION_VALUE_NOT_FOUND");
+  }
+}
+
+export class OptionGroupNameInUseError extends ConflictError {
+  constructor() {
+    super("This menu item already has an option group with this name", "OPTION_GROUP_NAME_ALREADY_EXISTS");
+  }
+}
+
+export class OptionValueNameInUseError extends ConflictError {
+  constructor() {
+    super("This option group already has an option with this name", "OPTION_VALUE_NAME_ALREADY_EXISTS");
+  }
+}
+
+export class OptionInUseError extends ConflictError {
+  constructor() {
+    super("This option is in a cart or an order and can't be deleted", "OPTION_IN_USE");
+  }
+}
+
+export const SELECTION_MESSAGES = {
+  range: "maxSelection must be at least 1 and not below minSelection",
+  required: "A required group needs a minSelection of at least 1",
+} as const;
+
+export class OptionSelectionRangeError extends ValidationError {
+  constructor() {
+    super({ maxSelection: SELECTION_MESSAGES.range });
+  }
+}
+
+export class OptionRequiredNeedsMinError extends ValidationError {
+  constructor() {
+    super({ minSelection: SELECTION_MESSAGES.required });
+  }
+}

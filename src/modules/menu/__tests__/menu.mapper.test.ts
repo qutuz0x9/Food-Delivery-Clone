@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { toMenuCategoryResponse, toMenuItemDetail, toMenuItemSummary } from "../menu.mapper.js";
+import {
+  toMenuCategoryResponse,
+  toMenuItemDetail,
+  toMenuItemSummary,
+  toOptionGroupResponse,
+  toOptionValueResponse,
+} from "../menu.mapper.js";
 import type {
   MenuCategoryRow,
   MenuItemImageRow,
@@ -103,5 +109,36 @@ describe("toMenuItemDetail", () => {
       createdAt: "2026-12-20T10:00:00.000Z",
       updatedAt: "2026-12-20T11:00:00.000Z",
     });
+  });
+});
+
+describe("toOptionGroupResponse", () => {
+  it("keeps only the group's own values, mapped with the price as a number", () => {
+    const group = { id: "g-1", menuItemId: "item-1", name: "Size", minSelection: 1, maxSelection: 1, isRequired: true } as unknown as MenuItemOptionGroupRow;
+    const values = [
+      { id: "v-1", optionGroupId: "g-1", name: "Small", priceAdjustment: "-5.00", displayOrder: 0 },
+      { id: "v-2", optionGroupId: "g-other", name: "Cheese", priceAdjustment: "3.00", displayOrder: 0 },
+    ] as unknown as MenuItemOptionValueRow[];
+
+    const result = toOptionGroupResponse(group, values);
+
+    expect(result).toStrictEqual({
+      id: "g-1",
+      name: "Size",
+      minSelection: 1,
+      maxSelection: 1,
+      isRequired: true,
+      values: [{ id: "v-1", name: "Small", priceAdjustment: -5, displayOrder: 0 }],
+    });
+  });
+});
+
+describe("toOptionValueResponse", () => {
+  it("lists only the value fields", () => {
+    const value = { id: "v-1", optionGroupId: "g-1", name: "Large", priceAdjustment: "20.00", displayOrder: null } as unknown as MenuItemOptionValueRow;
+
+    const result = toOptionValueResponse(value);
+
+    expect(result).toStrictEqual({ id: "v-1", name: "Large", priceAdjustment: 20, displayOrder: null });
   });
 });
