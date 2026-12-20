@@ -6,18 +6,23 @@ import { auditService } from "../audit/index.js";
 import { citiesService } from "../cities/index.js";
 import { AdminRestaurantsController } from "./controllers/admin.controller.js";
 import { RestaurantBranchController } from "./controllers/branch.controller.js";
+import { BranchOperatingHoursController } from "./controllers/operating-hours.controller.js";
 import { RestaurantProfileController } from "./controllers/restaurant.controller.js";
 import { PublicRestaurantsController } from "./controllers/public.controller.js";
 import { RestaurantBranchesRepository } from "./restaurant-branches.repository.js";
 import { RestaurantBranchesService } from "./restaurant-branches.service.js";
+import { RestaurantOperatingHoursRepository } from "./restaurant-operating-hours.repository.js";
+import { RestaurantOperatingHoursService } from "./restaurant-operating-hours.service.js";
 import { RestaurantsRepository } from "./restaurants.repository.js";
 import { RestaurantsService } from "./restaurants.service.js";
 import { buildAdminRestaurantsRouter } from "./routes/admin.routes.js";
 import { buildRestaurantBranchesRouter } from "./routes/branch.routes.js";
+import { buildBranchOperatingHoursRouter } from "./routes/operating-hours.routes.js";
 import { buildCuisinesRouter } from "./routes/public.routes.js";
 import { buildRestaurantRouter } from "./routes/restaurant.routes.js";
 
 const restaurantsRepository = new RestaurantsRepository(db);
+const branchesRepository = new RestaurantBranchesRepository(db);
 
 export const restaurantsService = new RestaurantsService(
   db,
@@ -47,6 +52,17 @@ export const adminRestaurantsRouter = buildAdminRestaurantsRouter(new AdminResta
 
 export const restaurantBranchesRouter = buildRestaurantBranchesRouter(
   new RestaurantBranchController(
-    new RestaurantBranchesService(new RestaurantBranchesRepository(db), restaurantsRepository, citiesService),
+    new RestaurantBranchesService(branchesRepository, restaurantsRepository, citiesService),
+  ),
+);
+
+export const branchOperatingHoursRouter = buildBranchOperatingHoursRouter(
+  new BranchOperatingHoursController(
+    new RestaurantOperatingHoursService(
+      db,
+      new RestaurantOperatingHoursRepository(db),
+      branchesRepository,
+      restaurantsRepository,
+    ),
   ),
 );

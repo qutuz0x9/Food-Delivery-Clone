@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   toAdminRestaurantDetail,
   toAdminRestaurantSummary,
+  toOperatingHourResponse,
   toRestaurantBranchResponse,
   toRestaurantProfileResponse,
 } from "../restaurants.mapper.js";
-import type { BranchCity, BranchRow, RestaurantRow } from "../restaurants.types.js";
+import type { BranchCity, BranchRow, OperatingHourRow, RestaurantRow } from "../restaurants.types.js";
 
 const restaurantRow = {
   id: "restaurant-1",
@@ -155,5 +156,32 @@ describe("toAdminRestaurantDetail", () => {
         "ratingAverage", "ratingCount", "status", "updatedAt", "userId",
       ].sort(),
     );
+  });
+});
+
+describe("toOperatingHourResponse", () => {
+  it("cuts the stored times to HH:mm and lists only the response fields", () => {
+    const row = {
+      id: "hour-1",
+      branchId: "branch-1",
+      dayOfWeek: 5,
+      opensAt: "12:00:00",
+      closesAt: "01:30:00",
+      isClosed: false,
+      createdAt: "2026-12-20 10:00:00",
+      updatedAt: null,
+    } as unknown as OperatingHourRow;
+
+    const result = toOperatingHourResponse(row);
+
+    expect(result).toStrictEqual({ id: "hour-1", dayOfWeek: 5, opensAt: "12:00", closesAt: "01:30", isClosed: false });
+  });
+
+  it("keeps null times of a closed day", () => {
+    const row = { id: "hour-2", dayOfWeek: 6, opensAt: null, closesAt: null, isClosed: true } as unknown as OperatingHourRow;
+
+    const result = toOperatingHourResponse(row);
+
+    expect(result).toStrictEqual({ id: "hour-2", dayOfWeek: 6, opensAt: null, closesAt: null, isClosed: true });
   });
 });

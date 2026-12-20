@@ -9,6 +9,7 @@ import { adminDriversRouter, driversRouter } from "./modules/drivers/drivers.mod
 import { paymentMethodsRouter } from "./modules/payments/payments.module.js";
 import {
   adminRestaurantsRouter,
+  branchOperatingHoursRouter,
   cuisinesRouter,
   restaurantBranchesRouter,
   restaurantRouter,
@@ -19,6 +20,12 @@ export const apiRouter = Router();
 apiRouter.use("/auth", authRouter);
 // Before any /restaurants/:restaurantId route, so "auth" and "me" are never read as an id.
 apiRouter.use("/restaurants/auth", restaurantAuthRouter);
+apiRouter.use(
+  "/restaurants/me/branches/:branchId/operating-hours",
+  authenticate,
+  requireRole(ROLE_NAMES.restaurant),
+  branchOperatingHoursRouter,
+);
 apiRouter.use("/restaurants/me/branches", authenticate, requireRole(ROLE_NAMES.restaurant), restaurantBranchesRouter);
 apiRouter.use("/restaurants/me", authenticate, requireRole(ROLE_NAMES.restaurant), restaurantRouter);
 // Guarded here, not in the customers module: auth.module imports customers, so the reverse import would be circular.

@@ -4,6 +4,8 @@ import type {
   AdminRestaurantSummary,
   BranchCity,
   BranchRow,
+  OperatingHourResponse,
+  OperatingHourRow,
   RestaurantBranchResponse,
   RestaurantProfileResponse,
   RestaurantRow,
@@ -25,6 +27,18 @@ export const toRestaurantBranchResponse = (branch: BranchRow, city: BranchCity):
   isActive: branch.isActive,
   createdAt: toIsoString(branch.createdAt),
   updatedAt: branch.updatedAt === null ? null : toIsoString(branch.updatedAt),
+});
+
+const HOURS_AND_MINUTES = 5;
+
+const toHoursAndMinutes = (time: string | null): string | null => (time === null ? null : time.slice(0, HOURS_AND_MINUTES));
+
+export const toOperatingHourResponse = (hour: OperatingHourRow): OperatingHourResponse => ({
+  id: hour.id,
+  dayOfWeek: hour.dayOfWeek,
+  opensAt: toHoursAndMinutes(hour.opensAt),
+  closesAt: toHoursAndMinutes(hour.closesAt),
+  isClosed: hour.isClosed,
 });
 
 export const toRestaurantProfileResponse = (
