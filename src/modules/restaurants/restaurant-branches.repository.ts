@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { nowTimestamp } from "../../common/timestamps.js";
-import type { Db, DbClient } from "../../prisma/db.js";
+import type { Db, DbClient, Tx } from "../../prisma/db.js";
 import { BranchLabelInUseError } from "./restaurants.errors.js";
 import {
   BRANCH_AVAILABILITY_STATUSES,
@@ -40,6 +40,24 @@ export class RestaurantBranchesRepository {
       .include("city", (city) => city.select("id", "name", "country"))
       .first();
     return branch;
+  }
+
+  async isOwned(restaurantId: string, branchId: string, client: DbClient = this.db): Promise<boolean> {
+    const branch = await client.orm.public.RestaurantBranch.where({ id: branchId, restaurantId }).select("id").first();
+    return branch !== null;
+  }
+
+  // Two writes to one branch's hours at once would both pass a delete and collide on the (branch, day) unique key.
+  async lockOwned(restaurantId: string, branchId: string, tx: Tx): Promise<boolean> {
+    const lock = this.db.raw.sql`
+      SELECT id FROM public.restaurant_branches
+      WHERE id = ${branchId}::uuid AND restaurant_id = ${restaurantId}::uuid
+      FOR NO KEY UPDATE
+    `
+      .affectedCount()
+      .build();
+    const { affectedRows } = await tx.execute(lock);
+    return affectedRows > 0;
   }
 
   async findAllOwned(restaurantId: string, client: DbClient = this.db): Promise<BranchWithCityRow[]> {

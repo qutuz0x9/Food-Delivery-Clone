@@ -29,3 +29,18 @@ export class BranchLabelInUseError extends ConflictError {
     super("This restaurant already has a branch with this label", "BRANCH_LABEL_ALREADY_EXISTS");
   }
 }
+
+export class OperatingHourNotFoundError extends NotFoundError {
+  constructor() {
+    super("Operating hour not found", "OPERATING_HOUR_NOT_FOUND");
+  }
+}
+
+export class OpenDayNeedsHoursError extends ValidationError {
+  constructor() {
+    super({
+      opensAt: "An open day needs both opensAt and closesAt",
+      closesAt: "An open day needs both opensAt and closesAt",
+    });
+  }
+}

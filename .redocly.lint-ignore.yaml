@@ -90,6 +90,10 @@ docs/api/paths/restaurant.yaml:
       #/changePasswordRestaurant/post/requestBody/content/application~1json/examples/missingCurrentPassword/value
     - >-
       #/changePasswordRestaurant/post/requestBody/content/application~1json/examples/newPasswordTooShort/value/newPassword
+    - >-
+      #/restaurantOperatingHours/put/requestBody/content/application~1json/examples/invalidOpensAt/value/operatingHours/0/opensAt
+    - >-
+      #/restaurantOperatingHour/patch/requestBody/content/application~1json/examples/emptyBody/value
 docs/api/paths/customer.yaml:
   operation-4xx-response:
     - '#/logoutCustomer/post/responses'

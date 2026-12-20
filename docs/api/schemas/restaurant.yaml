@@ -983,13 +983,16 @@ RestaurantOperatingHour:
     opensAt:
       type: string
       nullable: true
+      pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
       description: Opening time on this day, in `HH:mm` format.
       example: "09:00"
 
     closesAt:
       type: string
       nullable: true
-      description: Closing time on this day, in `HH:mm` format.
+      pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+      description: |
+        Closing time on this day, in `HH:mm` format. Earlier than `opensAt` means it closes after midnight.
       example: "23:00"
 
     isClosed:
@@ -1031,7 +1034,7 @@ ReplaceOperatingHoursRequest:
       type: array
       description: |
         Full weekly schedule, exactly one entry per `dayOfWeek` (0-6, no duplicates). Replaces all existing entries for the
-        restaurant. An entry with `isClosed: false` must include both `opensAt` and `closesAt`.
+        branch. An entry with `isClosed: false` must include both `opensAt` and `closesAt`.
       minItems: 7
       maxItems: 7
       items:
@@ -1048,10 +1051,16 @@ ReplaceOperatingHoursRequest:
           opensAt:
             type: string
             nullable: true
+            pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+            description: Opening time in `HH:mm` format. Required when `isClosed` is false.
             example: "09:00"
           closesAt:
             type: string
             nullable: true
+            pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+            description: |
+              Closing time in `HH:mm` format. Required when `isClosed` is false. Earlier than `opensAt` means it closes
+              after midnight.
             example: "23:00"
           isClosed:
             type: boolean
@@ -1084,17 +1093,21 @@ ReplaceOperatingHoursResponse:
 
 UpdateOperatingHourRequest:
   type: object
+  minProperties: 1
   properties:
     opensAt:
       type: string
       nullable: true
+      pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
       description: Opening time on this day, in `HH:mm` format.
       example: "10:00"
 
     closesAt:
       type: string
       nullable: true
-      description: Closing time on this day, in `HH:mm` format.
+      pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+      description: |
+        Closing time on this day, in `HH:mm` format. Earlier than `opensAt` means it closes after midnight.
       example: "22:00"
 
     isClosed:

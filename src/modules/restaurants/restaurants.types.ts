@@ -4,6 +4,7 @@ import type { CityResponse } from "../cities/index.js";
 
 export type RestaurantRow = Scalars<Models.public_Restaurant>;
 export type BranchRow = Scalars<Models.public_RestaurantBranch>;
+export type OperatingHourRow = Scalars<Models.public_RestaurantOperatingHour>;
 type UserRow = Scalars<Models.identity_User>;
 type CityRow = Scalars<Models.public_City>;
 
@@ -46,6 +47,27 @@ export interface BranchChanges {
 export interface BranchAvailabilityResponse {
   readonly branchId: string;
   readonly availabilityStatus: BranchAvailabilityStatus;
+}
+
+export interface OperatingHourInput {
+  readonly dayOfWeek: number;
+  readonly opensAt?: string | null | undefined;
+  readonly closesAt?: string | null | undefined;
+  readonly isClosed: boolean;
+}
+
+export interface OperatingHourChanges {
+  readonly opensAt?: string | null;
+  readonly closesAt?: string | null;
+  readonly isClosed?: boolean;
+}
+
+export interface OperatingHourResponse {
+  readonly id: string;
+  readonly dayOfWeek: number;
+  readonly opensAt: string | null;
+  readonly closesAt: string | null;
+  readonly isClosed: boolean;
 }
 
 export interface NewRestaurant {

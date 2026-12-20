@@ -72,6 +72,16 @@ ValidationError:
               code: VALIDATION_ERROR
               fields:
                 cityId: City not found or not active
+        openDayNeedsHours:
+          summary: After a change to one day, an open day (`isClosed` false) would have no `opensAt` or `closesAt`
+          value:
+            success: false
+            message: Validation failed
+            error:
+              code: VALIDATION_ERROR
+              fields:
+                opensAt: An open day needs both opensAt and closesAt
+                closesAt: An open day needs both opensAt and closesAt
         invalidCurrentPassword:
           summary: The current password sent to confirm a sensitive change is wrong
           value:
@@ -353,6 +363,13 @@ NotFound:
             message: Branch not found
             error:
               code: BRANCH_NOT_FOUND
+        operatingHourNotFound:
+          summary: No operating hour with this id belongs to the branch
+          value:
+            success: false
+            message: Operating hour not found
+            error:
+              code: OPERATING_HOUR_NOT_FOUND
         adminProfileNotFound:
           summary: No administrator profile for the authenticated user
           value:

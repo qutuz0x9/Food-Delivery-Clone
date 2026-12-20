@@ -187,4 +187,38 @@ describe("RestaurantBranchesRepository (database)", () => {
       });
     });
   });
+
+  describe("isOwned", () => {
+    it("is true for the restaurant's own branch and false for another restaurant's", async () => {
+      await withRollback(async (tx) => {
+        const cityId = await createCity(tx);
+        const owner = await createRestaurant(tx);
+        const other = await createRestaurant(tx);
+        const branch = await repository.create(owner, newBranch(cityId), tx);
+
+        const own = await repository.isOwned(owner, branch.id, tx);
+        const foreign = await repository.isOwned(other, branch.id, tx);
+
+        expect(own).toBe(true);
+        expect(foreign).toBe(false);
+      });
+    });
+  });
+
+  describe("lockOwned", () => {
+    it("is true for the restaurant's own branch and false for another restaurant's", async () => {
+      await withRollback(async (tx) => {
+        const cityId = await createCity(tx);
+        const owner = await createRestaurant(tx);
+        const other = await createRestaurant(tx);
+        const branch = await repository.create(owner, newBranch(cityId), tx);
+
+        const own = await repository.lockOwned(owner, branch.id, tx);
+        const foreign = await repository.lockOwned(other, branch.id, tx);
+
+        expect(own).toBe(true);
+        expect(foreign).toBe(false);
+      });
+    });
+  });
 });
