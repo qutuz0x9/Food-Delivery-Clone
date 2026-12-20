@@ -473,6 +473,7 @@ CreateMenuCategoryRequest:
   properties:
     name:
       type: string
+      minLength: 1
       maxLength: 100
       description: Category name.
       example: Starters
@@ -537,9 +538,11 @@ GetMenuCategoryResponse:
 
 UpdateMenuCategoryRequest:
   type: object
+  minProperties: 1
   properties:
     name:
       type: string
+      minLength: 1
       maxLength: 100
       description: Category name.
       example: Starters & Salads

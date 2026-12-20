@@ -5,6 +5,7 @@ import { authRouter, restaurantAuthRouter } from "./modules/auth/auth.module.js"
 import { authenticate, ROLE_NAMES } from "./modules/auth/index.js";
 import { adminCitiesRouter, citiesRouter } from "./modules/cities/cities.module.js";
 import { customersRouter } from "./modules/customers/customers.module.js";
+import { menuCategoriesRouter } from "./modules/menu/menu.module.js";
 import { adminDriversRouter, driversRouter } from "./modules/drivers/drivers.module.js";
 import { paymentMethodsRouter } from "./modules/payments/payments.module.js";
 import {
@@ -28,6 +29,7 @@ apiRouter.use(
   branchOperatingHoursRouter,
 );
 apiRouter.use("/restaurants/me/branches", authenticate, requireRole(ROLE_NAMES.restaurant), restaurantBranchesRouter);
+apiRouter.use("/restaurants/me/categories", authenticate, requireRole(ROLE_NAMES.restaurant), menuCategoriesRouter);
 apiRouter.use("/restaurants/me/cuisines", authenticate, requireRole(ROLE_NAMES.restaurant), restaurantCuisinesRouter);
 apiRouter.use("/restaurants/me", authenticate, requireRole(ROLE_NAMES.restaurant), restaurantRouter);
 // Guarded here, not in the customers module: auth.module imports customers, so the reverse import would be circular.

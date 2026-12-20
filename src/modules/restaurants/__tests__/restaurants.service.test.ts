@@ -278,6 +278,24 @@ describe("RestaurantsService", () => {
     });
   });
 
+  describe("requireIdByUserId", () => {
+    it("returns the id of the caller's restaurant", async () => {
+      const { service, repository } = setup();
+
+      const id = await service.requireIdByUserId("user-1");
+
+      expect(id).toBe("restaurant-1");
+      expect(repository.findByUserId).toHaveBeenCalledExactlyOnceWith("user-1");
+    });
+
+    it("throws RestaurantNotFoundError when the caller has no restaurant profile", async () => {
+      const { service, repository } = setup();
+      repository.findByUserId.mockResolvedValue(null);
+
+      await expect(service.requireIdByUserId("user-1")).rejects.toBeInstanceOf(RestaurantNotFoundError);
+    });
+  });
+
   describe("updateProfile", () => {
     it("writes only the sent profile fields with the transaction client and returns the profile read back in it", async () => {
       const { service, tx, db, repository, accounts } = setup();

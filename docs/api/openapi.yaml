@@ -110,9 +110,9 @@ paths:
   /restaurants/me/branches/{branchId}/availability:
     $ref: "./paths/restaurant.yaml#/branchAvailability"
   /restaurants/me/categories:
-    $ref: "./paths/restaurant.yaml#/restaurantMenuCategories"
+    $ref: "./paths/menu.yaml#/restaurantMenuCategories"
   /restaurants/me/categories/{categoryId}:
-    $ref: "./paths/restaurant.yaml#/restaurantMenuCategory"
+    $ref: "./paths/menu.yaml#/restaurantMenuCategory"
   /menu-items:
     $ref: "./paths/menu.yaml#/searchMenuItems"
   /menu-items/{menuItemId}:
