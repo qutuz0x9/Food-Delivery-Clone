@@ -872,7 +872,9 @@ restaurantMenuItemOptions:
 
     summary: List an item's option groups
 
-    description: Returns the item's option groups with their options, for example a required "Size" group.
+    description: |
+      Returns the item's option groups (by name) with their options (by `displayOrder`, then name), for
+      example a required "Size" group. An item of another restaurant answers `404 MENU_ITEM_NOT_FOUND`.
 
     operationId: listOptionGroups
 
@@ -925,10 +927,15 @@ restaurantMenuItemOptions:
     summary: Create an option group
 
     description: |
-      Adds an option group to the item, optionally with its first options. `minSelection` must be 0 or
-      more, `maxSelection` at least 1 and not below `minSelection`, and a required group needs a
-      `minSelection` of at least 1 (`400` otherwise). The name must be unique within the item, and
-      option names within the group (`409`).
+      Adds an option group to the item, optionally with its first options, in one transaction: if any
+      option fails, nothing is saved. `minSelection` must be 0 or more (default 0), `maxSelection` at
+      least 1 and not below `minSelection` (default 1), and a required group needs a `minSelection` of
+      at least 1: a bad combination answers `400` (the CHECKs `menu_item_option_groups_selection_range_valid`
+      and `…_required_implies_min`). The group name must be unique within the item
+      (`409 OPTION_GROUP_NAME_ALREADY_EXISTS`), and option names within the group: twice in the same body
+      answers `400` on `values`, a name already saved answers `409 OPTION_VALUE_NAME_ALREADY_EXISTS`.
+      Names are 1-100 characters. A `priceAdjustment` may be negative, with at most 2 decimal places.
+      The item must be the authenticated restaurant's (`404 MENU_ITEM_NOT_FOUND`).
 
     operationId: createOptionGroup
 
@@ -1083,8 +1090,11 @@ restaurantMenuItemOption:
     summary: Update an option group
 
     description: |
-      Updates an option group. Only the supplied fields change, and the selection rules described
-      under group creation must still hold afterwards (`400`).
+      Updates an option group. Only the supplied fields change, and at least one must be sent. The
+      selection rules described under group creation must still hold for the saved row afterwards, so
+      `minSelection: 3` on a group whose `maxSelection` is 2 answers `400`; the database checks decide
+      it in the same `UPDATE`. A taken name answers `409 OPTION_GROUP_NAME_ALREADY_EXISTS`.
+      Every route checks the whole chain: the item must be the authenticated restaurant's (`404 MENU_ITEM_NOT_FOUND`), the group must belong to that item (`404 OPTION_GROUP_NOT_FOUND`), and a value must belong to that group (`404 OPTION_VALUE_NOT_FOUND`).
 
     operationId: updateOptionGroup
 
@@ -1162,8 +1172,9 @@ restaurantMenuItemOption:
     summary: Delete an option group
 
     description: |
-      Deletes a group and its options. A group whose options appear in past orders or in a customer's
-      cart cannot be deleted (`409`).
+      Deletes a group and its options, in one transaction. A group that appears, or whose options
+      appear, in past orders or in a customer's cart cannot be deleted: nothing is removed and the
+      answer is `409 OPTION_IN_USE`. Every route checks the whole chain: the item must be the authenticated restaurant's (`404 MENU_ITEM_NOT_FOUND`), the group must belong to that item (`404 OPTION_GROUP_NOT_FOUND`), and a value must belong to that group (`404 OPTION_VALUE_NOT_FOUND`).
 
     operationId: deleteOptionGroup
 
@@ -1222,7 +1233,12 @@ restaurantMenuItemOptionValues:
 
     summary: Add an option to a group
 
-    description: Adds an option to the group. The name must be unique within the group (`409`).
+    description: |
+      Adds an option to the group. The name (1-100 characters) must be unique within the group
+      (`409 OPTION_VALUE_NAME_ALREADY_EXISTS`). `priceAdjustment` (default 0) may be negative, with at most
+      2 decimal places; `displayOrder` defaults to 0. Every route checks the whole chain: the item must be
+      the authenticated restaurant's (`404 MENU_ITEM_NOT_FOUND`) and the group must belong to that item
+      (`404 OPTION_GROUP_NOT_FOUND`).
 
     operationId: createOptionValue
 
@@ -1335,8 +1351,8 @@ restaurantMenuItemOptionValue:
     summary: Update an option
 
     description: |
-      Updates an option. Only the supplied fields change. The name must stay unique within the group
-      (`409`).
+      Updates an option. Only the supplied fields change, and at least one must be sent. The name must
+      stay unique within the group (`409 OPTION_VALUE_NAME_ALREADY_EXISTS`). Every route checks the whole chain: the item must be the authenticated restaurant's (`404 MENU_ITEM_NOT_FOUND`), the group must belong to that item (`404 OPTION_GROUP_NOT_FOUND`), and a value must belong to that group (`404 OPTION_VALUE_NOT_FOUND`).
 
     operationId: updateOptionValue
 
@@ -1405,7 +1421,7 @@ restaurantMenuItemOptionValue:
 
     description: |
       Deletes an option. One that appears in past orders or in a customer's cart cannot be deleted
-      (`409`).
+      (`409 OPTION_IN_USE`). Every route checks the whole chain: the item must be the authenticated restaurant's (`404 MENU_ITEM_NOT_FOUND`), the group must belong to that item (`404 OPTION_GROUP_NOT_FOUND`), and a value must belong to that group (`404 OPTION_VALUE_NOT_FOUND`).
 
     operationId: deleteOptionValue
 

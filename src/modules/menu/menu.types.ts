@@ -115,3 +115,29 @@ export interface MenuItemAvailabilityResponse {
   readonly itemId: string;
   readonly isAvailable: boolean;
 }
+
+export interface NewOptionValue {
+  readonly name: string;
+  readonly priceAdjustment?: number | undefined;
+  readonly displayOrder?: number | null | undefined;
+}
+
+export interface NewOptionGroup {
+  readonly name: string;
+  readonly minSelection?: number | undefined;
+  readonly maxSelection?: number | undefined;
+  readonly isRequired?: boolean | undefined;
+}
+
+export interface OptionGroupChanges {
+  readonly name?: string;
+  readonly minSelection?: number;
+  readonly maxSelection?: number;
+  readonly isRequired?: boolean;
+}
+
+export interface OptionValueChanges {
+  readonly name?: string;
+  readonly priceAdjustment?: number;
+  readonly displayOrder?: number | null;
+}

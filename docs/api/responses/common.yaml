@@ -91,6 +91,24 @@ ValidationError:
               code: VALIDATION_ERROR
               fields:
                 categoryId: Menu category not found or not active
+        optionSelectionRange:
+          summary: An option group's maxSelection is below 1 or below minSelection (in the body, or after a change)
+          value:
+            success: false
+            message: Validation failed
+            error:
+              code: VALIDATION_ERROR
+              fields:
+                maxSelection: maxSelection must be at least 1 and not below minSelection
+        optionRequiredNeedsMin:
+          summary: A required option group has a minSelection below 1
+          value:
+            success: false
+            message: Validation failed
+            error:
+              code: VALIDATION_ERROR
+              fields:
+                minSelection: A required group needs a minSelection of at least 1
         invalidCurrentPassword:
           summary: The current password sent to confirm a sensitive change is wrong
           value:
@@ -215,6 +233,27 @@ Conflict:
             message: "This menu item is in a cart or an order; hide it with isActive: false instead"
             error:
               code: MENU_ITEM_IN_USE
+        optionGroupNameAlreadyExists:
+          summary: The menu item already has an option group with this name
+          value:
+            success: false
+            message: This menu item already has an option group with this name
+            error:
+              code: OPTION_GROUP_NAME_ALREADY_EXISTS
+        optionValueNameAlreadyExists:
+          summary: The option group already has an option with this name
+          value:
+            success: false
+            message: This option group already has an option with this name
+            error:
+              code: OPTION_VALUE_NAME_ALREADY_EXISTS
+        optionInUse:
+          summary: The option group or option is in a cart or an order, so it can't be deleted
+          value:
+            success: false
+            message: This option is in a cart or an order and can't be deleted
+            error:
+              code: OPTION_IN_USE
         offerNoLongerAvailable:
           summary: The delivery request was accepted by another driver, withdrawn or expired
           value:
@@ -407,6 +446,20 @@ NotFound:
             message: Branch not found
             error:
               code: BRANCH_NOT_FOUND
+        optionGroupNotFound:
+          summary: No option group with this id belongs to the menu item
+          value:
+            success: false
+            message: Option group not found
+            error:
+              code: OPTION_GROUP_NOT_FOUND
+        optionValueNotFound:
+          summary: No option with this id belongs to the option group
+          value:
+            success: false
+            message: Option value not found
+            error:
+              code: OPTION_VALUE_NOT_FOUND
         menuItemNotFound:
           summary: No menu item with this id belongs to the authenticated restaurant
           value:
