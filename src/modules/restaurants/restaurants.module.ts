@@ -6,17 +6,21 @@ import { auditService } from "../audit/index.js";
 import { citiesService } from "../cities/index.js";
 import { AdminRestaurantsController } from "./controllers/admin.controller.js";
 import { RestaurantBranchController } from "./controllers/branch.controller.js";
+import { RestaurantCuisineController } from "./controllers/cuisine.controller.js";
 import { BranchOperatingHoursController } from "./controllers/operating-hours.controller.js";
 import { RestaurantProfileController } from "./controllers/restaurant.controller.js";
 import { PublicRestaurantsController } from "./controllers/public.controller.js";
 import { RestaurantBranchesRepository } from "./restaurant-branches.repository.js";
 import { RestaurantBranchesService } from "./restaurant-branches.service.js";
+import { RestaurantCuisinesRepository } from "./restaurant-cuisines.repository.js";
+import { RestaurantCuisinesService } from "./restaurant-cuisines.service.js";
 import { RestaurantOperatingHoursRepository } from "./restaurant-operating-hours.repository.js";
 import { RestaurantOperatingHoursService } from "./restaurant-operating-hours.service.js";
 import { RestaurantsRepository } from "./restaurants.repository.js";
 import { RestaurantsService } from "./restaurants.service.js";
 import { buildAdminRestaurantsRouter } from "./routes/admin.routes.js";
 import { buildRestaurantBranchesRouter } from "./routes/branch.routes.js";
+import { buildRestaurantCuisinesRouter } from "./routes/cuisine.routes.js";
 import { buildBranchOperatingHoursRouter } from "./routes/operating-hours.routes.js";
 import { buildCuisinesRouter } from "./routes/public.routes.js";
 import { buildRestaurantRouter } from "./routes/restaurant.routes.js";
@@ -64,5 +68,11 @@ export const branchOperatingHoursRouter = buildBranchOperatingHoursRouter(
       branchesRepository,
       restaurantsRepository,
     ),
+  ),
+);
+
+export const restaurantCuisinesRouter = buildRestaurantCuisinesRouter(
+  new RestaurantCuisineController(
+    new RestaurantCuisinesService(new RestaurantCuisinesRepository(db), restaurantsRepository),
   ),
 );

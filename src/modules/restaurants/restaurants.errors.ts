@@ -44,3 +44,15 @@ export class OpenDayNeedsHoursError extends ValidationError {
     });
   }
 }
+
+export class CuisineNotFoundError extends NotFoundError {
+  constructor() {
+    super("Cuisine not found", "CUISINE_NOT_FOUND");
+  }
+}
+
+export class CuisineNameInUseError extends ConflictError {
+  constructor() {
+    super("This restaurant already has a cuisine with this name", "CUISINE_ALREADY_EXISTS");
+  }
+}

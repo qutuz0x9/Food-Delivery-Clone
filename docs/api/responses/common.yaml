@@ -171,6 +171,13 @@ Conflict:
             message: This restaurant already has a branch with this label
             error:
               code: BRANCH_LABEL_ALREADY_EXISTS
+        cuisineAlreadyExists:
+          summary: The restaurant already has a cuisine tag with this name (exact match)
+          value:
+            success: false
+            message: This restaurant already has a cuisine with this name
+            error:
+              code: CUISINE_ALREADY_EXISTS
         offerNoLongerAvailable:
           summary: The delivery request was accepted by another driver, withdrawn or expired
           value:
@@ -363,6 +370,13 @@ NotFound:
             message: Branch not found
             error:
               code: BRANCH_NOT_FOUND
+        cuisineNotFound:
+          summary: No cuisine tag with this id belongs to the authenticated restaurant
+          value:
+            success: false
+            message: Cuisine not found
+            error:
+              code: CUISINE_NOT_FOUND
         operatingHourNotFound:
           summary: No operating hour with this id belongs to the branch
           value:
