@@ -806,6 +806,8 @@ CreateMenuItemRequest:
     description:
       type: string
       nullable: true
+      minLength: 1
+      maxLength: 1000
       description: Description.
       example: Kofta, kebab and grilled chicken with rice.
 
@@ -813,6 +815,7 @@ CreateMenuItemRequest:
       type: number
       format: double
       minimum: 0
+      maximum: 99999999.99
       description: Base price.
       example: 150
 
@@ -855,6 +858,8 @@ UpdateMenuItemRequest:
     description:
       type: string
       nullable: true
+      minLength: 1
+      maxLength: 1000
       description: Description.
       example: Kofta, kebab and grilled chicken with rice.
 
@@ -862,6 +867,7 @@ UpdateMenuItemRequest:
       type: number
       format: double
       minimum: 0
+      maximum: 99999999.99
       description: Base price.
       example: 150
 
