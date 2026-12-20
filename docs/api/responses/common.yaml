@@ -82,6 +82,15 @@ ValidationError:
               fields:
                 opensAt: An open day needs both opensAt and closesAt
                 closesAt: An open day needs both opensAt and closesAt
+        menuItemCategoryNotAvailable:
+          summary: The `categoryId` of a menu item is unknown, inactive or another restaurant's
+          value:
+            success: false
+            message: Validation failed
+            error:
+              code: VALIDATION_ERROR
+              fields:
+                categoryId: Menu category not found or not active
         invalidCurrentPassword:
           summary: The current password sent to confirm a sensitive change is wrong
           value:
@@ -192,6 +201,20 @@ Conflict:
             message: "This menu category still has menu items; hide it with isActive: false instead"
             error:
               code: MENU_CATEGORY_HAS_ITEMS
+        menuItemNameAlreadyExists:
+          summary: An active menu item of this restaurant already uses this name (create, rename or reactivate)
+          value:
+            success: false
+            message: An active menu item already uses this name
+            error:
+              code: MENU_ITEM_NAME_ALREADY_EXISTS
+        menuItemInUse:
+          summary: The menu item is in a cart or an order, so it can't be deleted
+          value:
+            success: false
+            message: "This menu item is in a cart or an order; hide it with isActive: false instead"
+            error:
+              code: MENU_ITEM_IN_USE
         offerNoLongerAvailable:
           summary: The delivery request was accepted by another driver, withdrawn or expired
           value:
@@ -384,6 +407,13 @@ NotFound:
             message: Branch not found
             error:
               code: BRANCH_NOT_FOUND
+        menuItemNotFound:
+          summary: No menu item with this id belongs to the authenticated restaurant
+          value:
+            success: false
+            message: Menu item not found
+            error:
+              code: MENU_ITEM_NOT_FOUND
         menuCategoryNotFound:
           summary: No menu category with this id belongs to the authenticated restaurant
           value:

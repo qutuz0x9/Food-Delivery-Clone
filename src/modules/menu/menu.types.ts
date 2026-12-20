@@ -2,6 +2,11 @@ import type { Scalars } from "@prisma/orm-postgres/family-contract/types";
 import type { Models } from "../../prisma/contract.d.js";
 
 export type MenuCategoryRow = Scalars<Models.public_MenuCategory>;
+export type MenuItemRow = Scalars<Models.public_MenuItem>;
+export type MenuItemImageRow = Scalars<Models.public_MenuItemImage>;
+export type MenuItemOptionGroupRow = Scalars<Models.public_MenuItemOptionGroup>;
+export type MenuItemOptionValueRow = Scalars<Models.public_MenuItemOptionValue>;
+export type MenuItemWithCategoryRow = MenuItemRow & { readonly category: Pick<MenuCategoryRow, "name"> | null };
 
 export interface NewMenuCategory {
   readonly name: string;
@@ -21,4 +26,92 @@ export interface MenuCategoryResponse {
   readonly displayOrder: number | null;
   readonly isActive: boolean;
   readonly createdAt: string;
+}
+
+export interface MenuItemFilters {
+  readonly categoryId?: string | undefined;
+  readonly search?: string | undefined;
+  readonly isAvailable?: boolean | undefined;
+  readonly isActive?: boolean | undefined;
+}
+
+export interface NewMenuItem {
+  readonly categoryId: string;
+  readonly name: string;
+  readonly description?: string | null | undefined;
+  readonly basePrice: number;
+  readonly preparationTime?: number | null | undefined;
+  readonly isAvailable?: boolean | undefined;
+  readonly isActive?: boolean | undefined;
+}
+
+export interface MenuItemChanges {
+  readonly categoryId?: string;
+  readonly name?: string;
+  readonly description?: string | null;
+  readonly basePrice?: number;
+  readonly preparationTime?: number | null;
+  readonly isActive?: boolean;
+  readonly isAvailable?: boolean;
+}
+
+export interface MenuItemSummaryResponse {
+  readonly id: string;
+  readonly categoryId: string;
+  readonly categoryName: string;
+  readonly name: string;
+  readonly basePrice: number;
+  readonly isAvailable: boolean;
+  readonly isActive: boolean;
+  readonly preparationTime: number | null;
+  readonly imageUrl: string | null;
+}
+
+export interface MenuItemImageResponse {
+  readonly id: string;
+  readonly imageUrl: string;
+  readonly displayOrder: number | null;
+}
+
+export interface MenuItemOptionValueResponse {
+  readonly id: string;
+  readonly name: string;
+  readonly priceAdjustment: number;
+  readonly displayOrder: number | null;
+}
+
+export interface MenuItemOptionGroupResponse {
+  readonly id: string;
+  readonly name: string;
+  readonly minSelection: number;
+  readonly maxSelection: number;
+  readonly isRequired: boolean;
+  readonly values: readonly MenuItemOptionValueResponse[];
+}
+
+export interface MenuItemDetailResponse {
+  readonly id: string;
+  readonly categoryId: string;
+  readonly categoryName: string;
+  readonly name: string;
+  readonly description: string | null;
+  readonly basePrice: number;
+  readonly isAvailable: boolean;
+  readonly isActive: boolean;
+  readonly preparationTime: number | null;
+  readonly images: readonly MenuItemImageResponse[];
+  readonly optionGroups: readonly MenuItemOptionGroupResponse[];
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface MenuItemExtras {
+  readonly images: readonly MenuItemImageRow[];
+  readonly optionGroups: readonly MenuItemOptionGroupRow[];
+  readonly optionValues: readonly MenuItemOptionValueRow[];
+}
+
+export interface MenuItemAvailabilityResponse {
+  readonly itemId: string;
+  readonly isAvailable: boolean;
 }

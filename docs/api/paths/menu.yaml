@@ -197,8 +197,10 @@ restaurantMenuItems:
     summary: List own menu items
 
     description: |
-      Returns the authenticated restaurant's menu items, including inactive and unavailable ones,
-      ordered by category and name.
+      Returns the authenticated restaurant's menu items (`menu_items`), inactive and unavailable ones
+      included, ordered by name (then id, so pages stay stable). Filter by `categoryId` to see one menu
+      section. `search` matches part of the name, ignoring case. `imageUrl` is the item's first image
+      (lowest `displayOrder`), or null.
 
     operationId: listRestaurantMenuItems
 
@@ -291,6 +293,9 @@ restaurantMenuItems:
       "403":
         $ref: "../responses/common.yaml#/Forbidden"
 
+      "404":
+        $ref: "../responses/common.yaml#/NotFound"
+
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"
 
@@ -301,8 +306,12 @@ restaurantMenuItems:
     summary: Create a menu item
 
     description: |
-      Creates a menu item in one of the restaurant's active menu categories (`404` if the category
-      does not exist). The name must be unique among the restaurant's active items (`409` otherwise).
+      Creates a menu item in one of the restaurant's own, active menu categories. A `categoryId` that
+      is unknown, inactive or another restaurant's answers `400 VALIDATION_ERROR` on `categoryId` (the
+      composite foreign key `(category_id, restaurant_id)` also stops another restaurant's category in
+      the database). The name must be unique among the restaurant's active items, compared exactly
+      (`409 MENU_ITEM_NAME_ALREADY_EXISTS`). `basePrice` is money: at least 0, at most 99999999.99,
+      with at most 2 decimal places (`Numeric(10, 2)`). `isAvailable` and `isActive` default to true.
       Add images and options with their own endpoints afterwards.
 
     operationId: createMenuItem
@@ -359,6 +368,12 @@ restaurantMenuItems:
                 description: Kofta, kebab and grilled chicken with rice.
                 basePrice: -1
                 preparationTime: 25
+            basePriceTooManyDecimals:
+              summary: "`basePrice` with more than 2 decimal places (400)"
+              value:
+                categoryId: cf8547b5-aef4-5866-86ac-b39dd6c061cb
+                name: Mixed Grill
+                basePrice: 19.999
 
     responses:
       "201":
@@ -421,7 +436,9 @@ restaurantMenuItem:
 
     summary: View a menu item
 
-    description: Returns one of the restaurant's menu items with its images and option groups.
+    description: |
+      Returns one of the restaurant's menu items with its images (by `displayOrder`) and its option
+      groups with their values. An item of another restaurant answers `404 MENU_ITEM_NOT_FOUND`.
 
     operationId: getRestaurantMenuItem
 
@@ -490,9 +507,12 @@ restaurantMenuItem:
     summary: Update a menu item
 
     description: |
-      Updates a menu item. Only the supplied fields change. Send `isActive: false` to take the item
-      off the menu while keeping it for past orders. A new category must be one of the restaurant's
-      active categories, and the name must stay unique among active items (`409`).
+      Updates a menu item. Only the supplied fields change, and at least one must be sent; change
+      `isAvailable` with the availability endpoint. Send `isActive: false` to take the item off the
+      menu while keeping it for past orders. A new `categoryId` must be one of the restaurant's own,
+      active categories (`400` on `categoryId` otherwise), and the name must stay unique among active
+      items: renaming or reactivating onto a taken name answers `409 MENU_ITEM_NAME_ALREADY_EXISTS`.
+      An item of another restaurant answers `404 MENU_ITEM_NOT_FOUND`.
 
     operationId: updateMenuItem
 
@@ -588,9 +608,12 @@ restaurantMenuItem:
     summary: Delete a menu item
 
     description: |
-      Permanently removes a menu item together with its images and options. An item that appears in
-      any order or cart cannot be deleted (`409`); take it off the menu with `isActive: false`
-      instead.
+      Permanently removes a menu item together with its images, option groups and option values, in
+      one transaction. An item that appears in any cart or order (directly or through its options)
+      cannot be deleted: nothing is removed and the answer is `409 MENU_ITEM_IN_USE` (every foreign key
+      into the item is `Restrict`). Take it off the menu with `isActive: false` instead. Past orders
+      stay intact because an ordered item is never deleted. An item of another restaurant answers
+      `404 MENU_ITEM_NOT_FOUND`.
 
     operationId: deleteMenuItem
 
@@ -642,8 +665,9 @@ restaurantMenuItemAvailability:
     summary: Mark an item available or sold out
 
     description: |
-      Sets whether customers can order the item right now, for example when it sells out. The item
-      stays on the menu.
+      Sets whether customers can order the item right now, for example when it sells out. Only
+      `isAvailable` changes; the item stays on the menu. An item of another restaurant answers
+      `404 MENU_ITEM_NOT_FOUND`.
 
     operationId: updateMenuItemAvailability
 
