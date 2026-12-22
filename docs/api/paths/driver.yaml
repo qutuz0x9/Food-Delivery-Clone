@@ -830,7 +830,13 @@ driverProfileImage:
 
     description: |
       Uploads a new profile picture for the currently authenticated driver, replacing any existing
-      one.
+      one. The picture is public: anyone with its URL can open it.
+
+      Send exactly one file, in the field `image`, of at most 5 MB. The type is read from the file's
+      content, not from its name or the declared MIME type. A missing file, another type, a larger
+      file or a second file answers `400` on `image`, and nothing is stored.
+
+      Each account has 10 attempts every 15 minutes, refused files included; the next one gets `429`.
 
     operationId: uploadDriverProfileImage
 
@@ -849,7 +855,7 @@ driverProfileImage:
               image:
                 type: string
                 format: binary
-                description: Profile picture file (JPEG or PNG).
+                description: Profile picture file (JPEG or PNG, at most 5 MB).
 
     responses:
       "200":
@@ -862,7 +868,7 @@ driverProfileImage:
               success: true
               message: Profile picture updated successfully
               data:
-                profileImageUrl: https://cdn.example.com/drivers/omar/profile.jpg
+                profileImageUrl: https://cdn.example.com/drivers/e035c191-7d58-52be-9f78-c9a9351192dd/picture/3c953a2b-dcaa-47fa-aa97-563e35eb955e.jpg
 
       "400":
         $ref: "../responses/common.yaml#/ValidationError"
@@ -872,6 +878,12 @@ driverProfileImage:
 
       "403":
         $ref: "../responses/common.yaml#/Forbidden"
+
+      "404":
+        $ref: "../responses/common.yaml#/NotFound"
+
+      "429":
+        $ref: "../responses/common.yaml#/TooManyRequests"
 
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"
@@ -1150,7 +1162,10 @@ driverDocuments:
 
     description: |
       Returns the documents the driver has uploaded, with the review `status` an administrator gave
-      each one.
+      each one, newest first.
+
+      `fileUrl` is a signed link: it opens the private file for 5 minutes, then it stops working.
+      Request the list again for a new link. The response is never cached (`Cache-Control: no-store`).
 
     operationId: listDriverDocuments
 
@@ -1171,14 +1186,14 @@ driverDocuments:
                 documents:
                   - id: 75488f9f-8635-539a-9d05-8e7c88db41e1
                     documentType: driver_license
-                    fileUrl: https://cdn.example.com/drivers/omar/license.jpg
+                    fileUrl: https://storage.example.com/food-delivery-private/drivers/e035c191-7d58-52be-9f78-c9a9351192dd/documents/a1.jpg?X-Amz-Expires=300&X-Amz-Signature=5f1d...
                     status: verified
                     expiryDate: "2027-08-30"
                     verifiedAt: "2024-01-12T11:00:00.000Z"
                     createdAt: "2024-01-10T09:05:00.000Z"
                   - id: 0196cfec-70b9-503e-ac2d-accc2f4528d0
                     documentType: insurance
-                    fileUrl: https://cdn.example.com/drivers/omar/insurance.pdf
+                    fileUrl: https://storage.example.com/food-delivery-private/drivers/e035c191-7d58-52be-9f78-c9a9351192dd/documents/b2.pdf?X-Amz-Expires=300&X-Amz-Signature=5f1d...
                     status: submitted
                     expiryDate: "2025-12-31"
                     verifiedAt: null
@@ -1189,6 +1204,9 @@ driverDocuments:
 
       "403":
         $ref: "../responses/common.yaml#/Forbidden"
+
+      "404":
+        $ref: "../responses/common.yaml#/NotFound"
 
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"
@@ -1201,7 +1219,19 @@ driverDocuments:
 
     description: |
       Uploads a document for review. It starts as `submitted` until an administrator verifies or
-      rejects it.
+      rejects it. A driver in any `status` can upload, `pending` included.
+
+      Send exactly one file, in the field `file`, of at most 5 MB. The type is read from the file's
+      content, not from its name or the declared MIME type. A missing file, another type, a larger
+      file or a second file answers `400` on `file`, and nothing is stored. Other form fields are
+      ignored, up to 10 of at most 1 KB each. An `expiryDate` before today
+      (the UTC date) answers `400`.
+
+      The file is private. `fileUrl` is a signed link that opens it for 5 minutes, so the response is
+      never cached (`Cache-Control: no-store`).
+
+      A driver can have at most 20 documents; one more answers `409 DRIVER_DOCUMENT_LIMIT_REACHED`.
+      Each account has 20 attempts every 15 minutes, refused files included; the next one gets `429`.
 
     operationId: uploadDriverDocument
 
@@ -1234,12 +1264,12 @@ driverDocuments:
               file:
                 type: string
                 format: binary
-                description: The document file (JPEG, PNG or PDF).
+                description: The document file (JPEG, PNG or PDF, at most 5 MB).
 
               expiryDate:
                 type: string
                 format: date
-                description: When the document expires, if it does.
+                description: When the document expires, if it does. Today or later.
 
     responses:
       "201":
@@ -1255,7 +1285,7 @@ driverDocuments:
                 document:
                   id: 75488f9f-8635-539a-9d05-8e7c88db41e1
                   documentType: driver_license
-                  fileUrl: https://cdn.example.com/drivers/omar/license.jpg
+                  fileUrl: https://storage.example.com/food-delivery-private/drivers/e035c191-7d58-52be-9f78-c9a9351192dd/documents/a1.jpg?X-Amz-Expires=300&X-Amz-Signature=5f1d...
                   status: submitted
                   expiryDate: "2027-08-30"
                   verifiedAt: null
@@ -1269,6 +1299,15 @@ driverDocuments:
 
       "403":
         $ref: "../responses/common.yaml#/Forbidden"
+
+      "404":
+        $ref: "../responses/common.yaml#/NotFound"
+
+      "409":
+        $ref: "../responses/common.yaml#/Conflict"
+
+      "429":
+        $ref: "../responses/common.yaml#/TooManyRequests"
 
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"
@@ -1290,7 +1329,11 @@ driverDocument:
 
     summary: Remove a document
 
-    description: Removes one of the driver's uploaded documents.
+    description: |
+      Removes one of the driver's uploaded documents, then deletes its file. If only the file can't be
+      deleted, the answer is still `200`: the document is gone from the list. A `verified` document is
+      the proof behind the approval, so it can't be deleted: `409 DRIVER_DOCUMENT_VERIFIED`. Every
+      other status can. Another driver's document answers `404 DRIVER_DOCUMENT_NOT_FOUND`.
 
     operationId: deleteDriverDocument
 
@@ -1309,6 +1352,9 @@ driverDocument:
               message: Document removed successfully
               data: null
 
+      "400":
+        $ref: "../responses/common.yaml#/ValidationError"
+
       "401":
         $ref: "../responses/common.yaml#/Unauthorized"
 
@@ -1317,6 +1363,9 @@ driverDocument:
 
       "404":
         $ref: "../responses/common.yaml#/NotFound"
+
+      "409":
+        $ref: "../responses/common.yaml#/Conflict"
 
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"

@@ -4,6 +4,7 @@ import type { CityResponse } from "../cities/index.js";
 
 export type DriverRow = Scalars<Models.public_Driver>;
 export type DriverVehicleRow = Scalars<Models.public_DriverVehicle>;
+export type DriverDocumentRow = Scalars<Models.public_DriverDocument>;
 type UserRow = Scalars<Models.identity_User>;
 type CityRow = Scalars<Models.public_City>;
 
@@ -35,6 +36,27 @@ export type VehicleType = (typeof VEHICLE_TYPES)[keyof typeof VEHICLE_TYPES];
 export const DRIVER_STATUSES = { pending: "pending", active: "active", inactive: "inactive" } as const;
 
 export type DriverStatus = (typeof DRIVER_STATUSES)[keyof typeof DRIVER_STATUSES];
+
+export const DRIVER_DOCUMENT_TYPES = {
+  driverLicense: "driver_license",
+  nationalId: "national_id",
+  passport: "passport",
+  insurance: "insurance",
+  vehicleRegistration: "vehicle_registration",
+  backgroundCheck: "background_check",
+  medicalCertificate: "medical_certificate",
+  other: "other",
+} as const;
+
+export type DriverDocumentType = (typeof DRIVER_DOCUMENT_TYPES)[keyof typeof DRIVER_DOCUMENT_TYPES];
+
+export const DOCUMENT_STATUSES = {
+  pending: "pending",
+  submitted: "submitted",
+  verified: "verified",
+  rejected: "rejected",
+  expired: "expired",
+} as const;
 
 export const DRIVER_AUDIT = { entityName: "drivers", setStatus: "driver.status.update" } as const;
 
@@ -108,6 +130,21 @@ export interface DriverProfileResponse {
   readonly vehicle: DriverVehicleResponse | null;
   readonly createdAt: string;
   readonly updatedAt: string;
+}
+
+export interface NewDriverDocument {
+  readonly documentType: DriverDocumentType;
+  readonly expiryDate?: string | undefined;
+}
+
+export interface DriverDocumentResponse {
+  readonly id: string;
+  readonly documentType: DriverDocumentRow["documentType"];
+  readonly fileUrl: string;
+  readonly status: DriverDocumentRow["status"];
+  readonly expiryDate: string | null;
+  readonly verifiedAt: string | null;
+  readonly createdAt: string;
 }
 
 export interface AdminDriverSummary {

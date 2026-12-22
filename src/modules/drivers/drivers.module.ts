@@ -1,4 +1,6 @@
 import type { Request } from "express";
+import { privateFileStorage } from "../../common/storage/private-file-storage.js";
+import { publicFileStorage } from "../../common/storage/public-file-storage.js";
 import { createRateLimiter } from "../../middlewares/rate-limit.js";
 import { db } from "../../prisma/db.js";
 import { accountsService, refreshCookie } from "../auth/accounts.module.js";
@@ -6,14 +8,21 @@ import { auditService } from "../audit/index.js";
 import { citiesService } from "../cities/index.js";
 import { AdminDriversController } from "./controllers/admin.controller.js";
 import { DriverProfileController } from "./controllers/driver.controller.js";
+import { DriverFilesController } from "./controllers/files.controller.js";
+import { DriverDocumentsRepository } from "./driver-documents.repository.js";
+import { DriverDocumentsService } from "./driver-documents.service.js";
+import { DriverPictureService } from "./driver-picture.service.js";
 import { DriversRepository } from "./drivers.repository.js";
 import { DriversService } from "./drivers.service.js";
 import { buildAdminDriversRouter } from "./routes/admin.routes.js";
 import { buildDriverRouter } from "./routes/driver.routes.js";
+import { buildDriverFilesRouter } from "./routes/files.routes.js";
+
+const driversRepository = new DriversRepository(db);
 
 export const driversService = new DriversService(
   db,
-  new DriversRepository(db),
+  driversRepository,
   citiesService,
   accountsService,
   auditService,
@@ -31,6 +40,19 @@ export const driversRouter = buildDriverRouter(
   new DriverProfileController(driversService, accountsService, refreshCookie),
   updateProfileLimiter,
   changePasswordLimiter,
+);
+
+const uploadPictureLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, limit: 10, keyOf: userIdOf });
+
+const uploadDocumentLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, limit: 20, keyOf: userIdOf });
+
+export const driverFilesRouter = buildDriverFilesRouter(
+  new DriverFilesController(
+    new DriverPictureService(db, driversRepository, publicFileStorage),
+    new DriverDocumentsService(db, driversRepository, new DriverDocumentsRepository(db), privateFileStorage),
+  ),
+  uploadPictureLimiter,
+  uploadDocumentLimiter,
 );
 
 export const adminDriversRouter = buildAdminDriversRouter(new AdminDriversController(driversService));

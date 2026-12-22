@@ -188,8 +188,8 @@ DriverDocument:
     fileUrl:
       type: string
       format: uri
-      description: Where the uploaded file is stored.
-      example: https://cdn.example.com/drivers/omar/license.jpg
+      description: Signed link to the private file. It stops working after 5 minutes.
+      example: https://storage.example.com/food-delivery-private/drivers/e035c191-7d58-52be-9f78-c9a9351192dd/documents/a1.jpg?X-Amz-Expires=300&X-Amz-Signature=5f1d...
 
     status:
       type: string
@@ -808,7 +808,7 @@ UploadDriverImageResponse:
           type: string
           format: uri
           description: URL of the newly uploaded picture.
-          example: https://cdn.example.com/drivers/omar/profile.jpg
+          example: https://cdn.example.com/drivers/e035c191-7d58-52be-9f78-c9a9351192dd/picture/3c953a2b-dcaa-47fa-aa97-563e35eb955e.jpg
 
 ListDriverVehiclesResponse:
   type: object

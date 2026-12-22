@@ -1,8 +1,11 @@
+import { publicFileUrlOrNull } from "../../common/storage/public-file-url.js";
 import { parseUtcTimestamp } from "../../common/timestamps.js";
 import type {
   AdminDriverSummary,
   DriverAdminUser,
   DriverCity,
+  DriverDocumentResponse,
+  DriverDocumentRow,
   DriverProfileResponse,
   DriverRow,
   DriverUser,
@@ -37,7 +40,7 @@ export const toDriverProfileResponse = (
   email: user.email,
   phoneNumber: user.phoneNumber,
   dateOfBirth: driver.dateOfBirth,
-  profileImageUrl: driver.profileImageUrl,
+  profileImageUrl: publicFileUrlOrNull(driver.profileImageUrl),
   nationalId: driver.nationalId,
   licenseNumber: driver.licenseNumber,
   licenseExpiryDate: driver.licenseExpiryDate,
@@ -49,6 +52,16 @@ export const toDriverProfileResponse = (
   vehicle: vehicle === null ? null : toDriverVehicleResponse(vehicle),
   createdAt: toIsoString(driver.createdAt),
   updatedAt: toIsoString(driver.updatedAt),
+});
+
+export const toDriverDocumentResponse = (document: DriverDocumentRow, fileUrl: string): DriverDocumentResponse => ({
+  id: document.id,
+  documentType: document.documentType,
+  fileUrl,
+  status: document.status,
+  expiryDate: document.expiryDate,
+  verifiedAt: document.verifiedAt === null ? null : toIsoString(document.verifiedAt),
+  createdAt: toIsoString(document.createdAt),
 });
 
 export const toAdminDriverSummary = (driver: DriverRow, user: DriverAdminUser, city: DriverCity): AdminDriverSummary => ({

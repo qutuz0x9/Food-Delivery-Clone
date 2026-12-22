@@ -18,6 +18,26 @@ export class DriverStatusUnchangedError extends ConflictError {
   }
 }
 
+export const MAX_DOCUMENTS_PER_DRIVER = 20;
+
+export class DriverDocumentNotFoundError extends NotFoundError {
+  constructor() {
+    super("Driver document not found", "DRIVER_DOCUMENT_NOT_FOUND");
+  }
+}
+
+export class DriverDocumentVerifiedError extends ConflictError {
+  constructor() {
+    super("A verified document can't be deleted", "DRIVER_DOCUMENT_VERIFIED");
+  }
+}
+
+export class DriverDocumentLimitReachedError extends ConflictError {
+  constructor() {
+    super(`A driver can have at most ${MAX_DOCUMENTS_PER_DRIVER} documents`, "DRIVER_DOCUMENT_LIMIT_REACHED");
+  }
+}
+
 export class NationalIdInUseError extends ConflictError {
   constructor() {
     super("National id is already registered", "VALUE_ALREADY_IN_USE");

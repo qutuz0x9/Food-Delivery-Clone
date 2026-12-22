@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DRIVER_STATUSES } from "./drivers.types.js";
+import { DRIVER_DOCUMENT_TYPES, DRIVER_STATUSES } from "./drivers.types.js";
 
 const E164_PHONE = /^\+[1-9]\d{7,14}$/;
 
@@ -67,3 +67,20 @@ export const updateDriverStatusSchema = z.object({
   status: z.enum([DRIVER_STATUSES.active, DRIVER_STATUSES.inactive], "Status must be active or inactive"),
 });
 export type UpdateDriverStatusInput = z.infer<typeof updateDriverStatusSchema>;
+
+export const uploadDriverDocumentSchema = z.object({
+  documentType: z.enum(
+    DRIVER_DOCUMENT_TYPES,
+    `Document type must be one of: ${Object.values(DRIVER_DOCUMENT_TYPES).join(", ")}`,
+  ),
+  expiryDate: z.iso
+    .date("Expiry date must be a real date in YYYY-MM-DD format")
+    .refine((date) => date >= todayIsoDate(), "The document has already expired")
+    .optional(),
+});
+export type UploadDriverDocumentInput = z.infer<typeof uploadDriverDocumentSchema>;
+
+export const driverDocumentParamsSchema = z.object({
+  documentId: z.uuid("Document id must be a valid UUID"),
+});
+export type DriverDocumentParams = z.infer<typeof driverDocumentParamsSchema>;
