@@ -1,3 +1,4 @@
+export { RestaurantNotFoundError } from "./restaurants.errors.js";
 export { restaurantsService } from "./restaurants.module.js";
 export type { RestaurantsService } from "./restaurants.service.js";
 export type {

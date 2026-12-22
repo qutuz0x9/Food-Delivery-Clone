@@ -274,8 +274,11 @@ getRestaurantMenu:
     description: |
       Returns the menu of a single restaurant, identified by
       `restaurantId`, grouped by category. Only active
-      categories and active menu items are included. The restaurant
-      must have `approved` status; otherwise the response is `404`.
+      categories that have at least one active menu item are included
+      (sold-out active items appear with `isAvailable: false`). The
+      restaurant must be `approved`, have an active non-deleted user
+      account, and have at least one active branch; otherwise the
+      response is `404`.
 
       Publicly accessible; no authentication required.
 
@@ -319,6 +322,9 @@ getRestaurantMenu:
                         imageUrl: https://cdn.example.com/menu-items/kofta-platter/1.jpg
                         categoryId: a7b8c9d0-e1f2-4a3b-8c9d-0e1f2a3b4c5d
                         categoryName: Grills
+
+      "400":
+        $ref: "../responses/common.yaml#/ValidationError"
 
       "404":
         $ref: "../responses/common.yaml#/NotFound"

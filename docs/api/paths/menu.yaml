@@ -6,8 +6,9 @@ getMenuItem:
     summary: View food item details
     description: |
       Returns detailed information for a single menu item, identified
-      by `menuItemId`, including images and customizable option groups. Only active items of `approved` restaurants are
-      visible; otherwise the response is `404`.
+      by `menuItemId`, including images and customizable option groups. Only active items in active categories of
+      publicly visible restaurants (`approved`, active non-deleted user, at least one active branch) are visible;
+      otherwise the response is `404`.
 
       Publicly accessible; no authentication required.
 
@@ -62,6 +63,9 @@ getMenuItem:
                           priceAdjustment: 15
                           displayOrder: 1
 
+      "400":
+        $ref: "../responses/common.yaml#/ValidationError"
+
       "404":
         $ref: "../responses/common.yaml#/NotFound"
 
@@ -79,8 +83,11 @@ searchMenuItems:
       matching the supplied search term and optional filters.
 
       Only available (`isAvailable: true`) and active (`isActive: true`)
-      items belonging to approved restaurants are returned. Publicly
-      accessible; no authentication required.
+      items in active categories belonging to publicly visible restaurants
+      (`approved`, active non-deleted user, at least one active branch) are
+      returned. If both `minPrice` and `maxPrice` are given, `minPrice`
+      must not exceed `maxPrice`. Publicly accessible; no authentication
+      required.
 
     operationId: searchMenuItems
 

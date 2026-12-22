@@ -10,6 +10,11 @@ import type {
   MenuItemOptionValueRow,
   MenuItemRow,
   MenuItemSummaryResponse,
+  PublicMenuCategoryResponse,
+  PublicMenuItemDetailResponse,
+  PublicMenuItemRow,
+  PublicMenuItemSearchResultResponse,
+  PublicMenuItemSummaryResponse,
 } from "./menu.types.js";
 
 const toIsoString = (timestamp: string): string => parseUtcTimestamp(timestamp).toISOString();
@@ -75,4 +80,65 @@ export const toMenuItemDetail = (
   optionGroups: optionGroups.map((group) => toOptionGroupResponse(group, optionValues)),
   createdAt: toIsoString(item.createdAt),
   updatedAt: toIsoString(item.updatedAt),
+});
+
+export const toPublicMenuItemSummary = (
+  item: MenuItemRow,
+  categoryName: string,
+  imageUrl: string | null,
+): PublicMenuItemSummaryResponse => ({
+  id: item.id,
+  name: item.name,
+  description: item.description,
+  basePrice: Number(item.basePrice),
+  isAvailable: item.isAvailable,
+  preparationTime: item.preparationTime,
+  imageUrl,
+  categoryId: item.categoryId,
+  categoryName,
+});
+
+export const toPublicMenuCategory = (
+  category: MenuCategoryRow,
+  items: readonly PublicMenuItemSummaryResponse[],
+): PublicMenuCategoryResponse => ({
+  id: category.id,
+  name: category.name,
+  displayOrder: category.displayOrder,
+  items,
+});
+
+export const toPublicMenuItemSearchResult = (
+  item: PublicMenuItemRow,
+  imageUrl: string | null,
+): PublicMenuItemSearchResultResponse => ({
+  id: item.id,
+  name: item.name,
+  description: item.description,
+  basePrice: Number(item.basePrice),
+  isAvailable: item.isAvailable,
+  preparationTime: item.preparationTime,
+  imageUrl,
+  categoryId: item.categoryId,
+  categoryName: item.categoryName,
+  restaurantId: item.restaurantId,
+  restaurantName: item.restaurantName,
+});
+
+export const toPublicMenuItemDetail = (
+  item: PublicMenuItemRow,
+  { images, optionGroups, optionValues }: MenuItemExtras,
+): PublicMenuItemDetailResponse => ({
+  id: item.id,
+  name: item.name,
+  description: item.description,
+  basePrice: Number(item.basePrice),
+  isAvailable: item.isAvailable,
+  preparationTime: item.preparationTime,
+  categoryId: item.categoryId,
+  categoryName: item.categoryName,
+  restaurantId: item.restaurantId,
+  restaurantName: item.restaurantName,
+  images: images.map((image) => image.imageUrl),
+  optionGroups: optionGroups.map((group) => toOptionGroupResponse(group, optionValues)),
 });

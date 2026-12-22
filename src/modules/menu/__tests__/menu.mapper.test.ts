@@ -5,6 +5,10 @@ import {
   toMenuItemSummary,
   toOptionGroupResponse,
   toOptionValueResponse,
+  toPublicMenuCategory,
+  toPublicMenuItemDetail,
+  toPublicMenuItemSearchResult,
+  toPublicMenuItemSummary,
 } from "../menu.mapper.js";
 import type {
   MenuCategoryRow,
@@ -12,6 +16,7 @@ import type {
   MenuItemOptionGroupRow,
   MenuItemOptionValueRow,
   MenuItemRow,
+  PublicMenuItemRow,
 } from "../menu.types.js";
 
 describe("toMenuCategoryResponse", () => {
@@ -140,5 +145,120 @@ describe("toOptionValueResponse", () => {
     const result = toOptionValueResponse(value);
 
     expect(result).toStrictEqual({ id: "v-1", name: "Large", priceAdjustment: 20, displayOrder: null });
+  });
+});
+
+const publicItemRow: PublicMenuItemRow = {
+  id: "item-1",
+  name: "Grilled Kofta",
+  description: "Served with rice",
+  basePrice: "150.50",
+  isAvailable: true,
+  preparationTime: 20,
+  categoryId: "cat-1",
+  categoryName: "Grills",
+  restaurantId: "res-1",
+  restaurantName: "Nile Grill House",
+};
+
+describe("toPublicMenuItemSummary", () => {
+  it("lists only the public summary fields without isActive or timestamps", () => {
+    const result = toPublicMenuItemSummary(itemRow, "Mains", "https://cdn.example.com/a.jpg");
+
+    expect(result).toStrictEqual({
+      id: "item-1",
+      name: "Mixed Grill",
+      description: null,
+      basePrice: 19.99,
+      isAvailable: false,
+      preparationTime: 25,
+      imageUrl: "https://cdn.example.com/a.jpg",
+      categoryId: "category-1",
+      categoryName: "Mains",
+    });
+  });
+});
+
+describe("toPublicMenuCategory", () => {
+  it("lists only the public category fields with its mapped items", () => {
+    const category = {
+      id: "cat-1",
+      restaurantId: "res-1",
+      name: "Grills",
+      displayOrder: 1,
+      isActive: true,
+      createdAt: "2026-12-20 10:00:00",
+    } as unknown as MenuCategoryRow;
+    const item = toPublicMenuItemSummary(itemRow, "Grills", null);
+
+    const result = toPublicMenuCategory(category, [item]);
+
+    expect(result).toStrictEqual({
+      id: "cat-1",
+      name: "Grills",
+      displayOrder: 1,
+      items: [item],
+    });
+  });
+});
+
+describe("toPublicMenuItemSearchResult", () => {
+  it("lists only the public search result fields with basePrice as a number", () => {
+    const result = toPublicMenuItemSearchResult(publicItemRow, "https://cdn.example.com/1.jpg");
+
+    expect(result).toStrictEqual({
+      id: "item-1",
+      name: "Grilled Kofta",
+      description: "Served with rice",
+      basePrice: 150.5,
+      isAvailable: true,
+      preparationTime: 20,
+      imageUrl: "https://cdn.example.com/1.jpg",
+      categoryId: "cat-1",
+      categoryName: "Grills",
+      restaurantId: "res-1",
+      restaurantName: "Nile Grill House",
+    });
+  });
+});
+
+describe("toPublicMenuItemDetail", () => {
+  it("maps images to URL strings and nests option values under their groups", () => {
+    const images = [
+      { id: "img-1", menuItemId: "item-1", imageUrl: "https://cdn.example.com/1.jpg", displayOrder: 0 },
+      { id: "img-2", menuItemId: "item-1", imageUrl: "https://cdn.example.com/2.jpg", displayOrder: 1 },
+    ] as unknown as MenuItemImageRow[];
+    const optionGroups = [
+      { id: "g-1", menuItemId: "item-1", name: "Toppings", minSelection: 0, maxSelection: 3, isRequired: false },
+    ] as unknown as MenuItemOptionGroupRow[];
+    const optionValues = [
+      { id: "v-1", optionGroupId: "g-1", name: "Extra cheese", priceAdjustment: "15.00", displayOrder: 1 },
+    ] as unknown as MenuItemOptionValueRow[];
+
+    const result = toPublicMenuItemDetail(publicItemRow, { images, optionGroups, optionValues });
+
+    expect(result).toStrictEqual({
+      id: "item-1",
+      name: "Grilled Kofta",
+      description: "Served with rice",
+      basePrice: 150.5,
+      isAvailable: true,
+      preparationTime: 20,
+      categoryId: "cat-1",
+      categoryName: "Grills",
+      restaurantId: "res-1",
+      restaurantName: "Nile Grill House",
+      images: ["https://cdn.example.com/1.jpg", "https://cdn.example.com/2.jpg"],
+      optionGroups: [
+        {
+          id: "g-1",
+          name: "Toppings",
+          minSelection: 0,
+          maxSelection: 3,
+          isRequired: false,
+          values: [{ id: "v-1", name: "Extra cheese", priceAdjustment: 15, displayOrder: 1 }],
+        },
+      ],
+    });
   });
 });

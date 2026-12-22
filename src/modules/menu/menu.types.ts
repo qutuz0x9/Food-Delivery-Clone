@@ -141,3 +141,77 @@ export interface OptionValueChanges {
   readonly priceAdjustment?: number;
   readonly displayOrder?: number | null;
 }
+
+export interface PublicMenuItemFilters {
+  readonly search?: string | undefined;
+  readonly restaurantId?: string | undefined;
+  readonly categoryId?: string | undefined;
+  readonly minPrice?: number | undefined;
+  readonly maxPrice?: number | undefined;
+}
+
+export interface PublicMenuItemRow {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string | null;
+  readonly basePrice: string;
+  readonly isAvailable: boolean;
+  readonly preparationTime: number | null;
+  readonly categoryId: string;
+  readonly categoryName: string;
+  readonly restaurantId: string;
+  readonly restaurantName: string;
+}
+
+export interface PublicMenuItemSummaryResponse {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string | null;
+  readonly basePrice: number;
+  readonly isAvailable: boolean;
+  readonly preparationTime: number | null;
+  readonly imageUrl: string | null;
+  readonly categoryId: string;
+  readonly categoryName: string;
+}
+
+export interface PublicMenuCategoryResponse {
+  readonly id: string;
+  readonly name: string;
+  readonly displayOrder: number | null;
+  readonly items: readonly PublicMenuItemSummaryResponse[];
+}
+
+export interface PublicRestaurantMenuResponse {
+  readonly restaurantId: string;
+  readonly categories: readonly PublicMenuCategoryResponse[];
+}
+
+export interface PublicMenuItemSearchResultResponse {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string | null;
+  readonly basePrice: number;
+  readonly isAvailable: boolean;
+  readonly preparationTime: number | null;
+  readonly imageUrl: string | null;
+  readonly categoryId: string;
+  readonly categoryName: string;
+  readonly restaurantId: string;
+  readonly restaurantName: string;
+}
+
+export interface PublicMenuItemDetailResponse {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string | null;
+  readonly basePrice: number;
+  readonly isAvailable: boolean;
+  readonly preparationTime: number | null;
+  readonly categoryId: string;
+  readonly categoryName: string;
+  readonly restaurantId: string;
+  readonly restaurantName: string;
+  readonly images: readonly string[];
+  readonly optionGroups: readonly MenuItemOptionGroupResponse[];
+}
