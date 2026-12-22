@@ -22,7 +22,7 @@ import { buildAdminRestaurantsRouter } from "./routes/admin.routes.js";
 import { buildRestaurantBranchesRouter } from "./routes/branch.routes.js";
 import { buildRestaurantCuisinesRouter } from "./routes/cuisine.routes.js";
 import { buildBranchOperatingHoursRouter } from "./routes/operating-hours.routes.js";
-import { buildCuisinesRouter } from "./routes/public.routes.js";
+import { buildCuisinesRouter, buildPublicRestaurantsRouter } from "./routes/public.routes.js";
 import { buildRestaurantRouter } from "./routes/restaurant.routes.js";
 
 const restaurantsRepository = new RestaurantsRepository(db);
@@ -36,7 +36,10 @@ export const restaurantsService = new RestaurantsService(
   auditService,
 );
 
-export const cuisinesRouter = buildCuisinesRouter(new PublicRestaurantsController(restaurantsService));
+const publicRestaurantsController = new PublicRestaurantsController(restaurantsService);
+
+export const cuisinesRouter = buildCuisinesRouter(publicRestaurantsController);
+export const publicRestaurantsRouter = buildPublicRestaurantsRouter(publicRestaurantsController);
 
 // Runs after authenticate (mounted in routes.ts), so every request has req.auth.
 const userIdOf = (req: Request): string => req.auth?.userId ?? "unauthenticated";

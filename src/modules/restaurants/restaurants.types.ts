@@ -6,6 +6,7 @@ export type RestaurantRow = Scalars<Models.public_Restaurant>;
 export type BranchRow = Scalars<Models.public_RestaurantBranch>;
 export type OperatingHourRow = Scalars<Models.public_RestaurantOperatingHour>;
 export type CuisineRow = Scalars<Models.public_RestaurantCategory>;
+export type PromotionRow = Scalars<Models.public_RestaurantPromotion>;
 type UserRow = Scalars<Models.identity_User>;
 type CityRow = Scalars<Models.public_City>;
 
@@ -185,3 +186,103 @@ export const REGISTRATION_DECISIONS = {
 export type RegistrationDecision = keyof typeof REGISTRATION_DECISIONS;
 
 export const RESTAURANT_AUDIT_ENTITY = "restaurants";
+
+export const PUBLIC_RESTAURANT_SORTS = {
+  rating_desc: "rating_desc",
+  delivery_time_asc: "delivery_time_asc",
+  delivery_fee_asc: "delivery_fee_asc",
+  name_asc: "name_asc",
+} as const;
+
+export type PublicRestaurantSort = (typeof PUBLIC_RESTAURANT_SORTS)[keyof typeof PUBLIC_RESTAURANT_SORTS];
+
+export interface PublicRestaurantFilters {
+  readonly search?: string | undefined;
+  readonly cityId?: string | undefined;
+  readonly cuisine?: string | undefined;
+  readonly availabilityStatus?: BranchAvailabilityStatus | undefined;
+  readonly minRating?: number | undefined;
+  readonly maxDeliveryFee?: number | undefined;
+  readonly sort: PublicRestaurantSort;
+}
+
+export interface PublicBranchSummary {
+  readonly id: string;
+  readonly label: string;
+  readonly city: CityResponse;
+  readonly street: string;
+  readonly building: string | null;
+  readonly latitude: number;
+  readonly longitude: number;
+  readonly availabilityStatus: BranchRow["availabilityStatus"];
+}
+
+export interface PublicOperatingHour {
+  readonly dayOfWeek: number;
+  readonly opensAt: string | null;
+  readonly closesAt: string | null;
+  readonly isClosed: boolean;
+}
+
+export interface PublicBranch extends PublicBranchSummary {
+  readonly operatingHours: readonly PublicOperatingHour[];
+}
+
+export interface PublicPromotionResponse {
+  readonly id: string;
+  readonly title: string;
+  readonly discountType: PromotionRow["discountType"];
+  readonly discountValue: number;
+  readonly startsAt: string;
+  readonly endsAt: string;
+}
+
+export interface PublicRestaurantSummary {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string | null;
+  readonly logoUrl: string | null;
+  readonly coverImageUrl: string | null;
+  readonly minimumOrderAmount: number;
+  readonly deliveryFee: number;
+  readonly estimatedDeliveryTime: number | null;
+  readonly ratingAverage: number;
+  readonly ratingCount: number;
+  readonly cuisines: readonly string[];
+  readonly branches: readonly PublicBranchSummary[];
+}
+
+export interface PublicRestaurantDetail {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string | null;
+  readonly logoUrl: string | null;
+  readonly coverImageUrl: string | null;
+  readonly minimumOrderAmount: number;
+  readonly deliveryFee: number;
+  readonly estimatedDeliveryTime: number | null;
+  readonly ratingAverage: number;
+  readonly ratingCount: number;
+  readonly cuisines: readonly string[];
+  readonly branches: readonly PublicBranch[];
+  readonly activePromotions: readonly PublicPromotionResponse[];
+  readonly createdAt: string;
+}
+
+export interface PublicRestaurantSummaryRow {
+  readonly restaurant: RestaurantRow;
+  readonly branches: readonly BranchWithCityRow[];
+  readonly cuisines: readonly string[];
+}
+
+export interface PublicBranchWithHoursRow {
+  readonly branch: BranchWithCityRow;
+  readonly operatingHours: readonly OperatingHourRow[];
+}
+
+export interface PublicRestaurantDetailRow {
+  readonly restaurant: RestaurantRow;
+  readonly branches: readonly PublicBranchWithHoursRow[];
+  readonly cuisines: readonly string[];
+  readonly activePromotions: readonly PromotionRow[];
+}

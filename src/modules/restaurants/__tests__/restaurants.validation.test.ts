@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   adminRestaurantListQuerySchema,
+  publicRestaurantListQuerySchema,
   restaurantParamsSchema,
   updateRestaurantProfileSchema,
 } from "../restaurants.validation.js";
@@ -175,5 +176,80 @@ describe("restaurantParamsSchema", () => {
   it("accepts a UUID and rejects anything else", () => {
     expect(restaurantParamsSchema.safeParse({ restaurantId: "4f5e6d7c-8b9a-4c1d-9e2f-3a4b5c6d7e8f" }).success).toBe(true);
     expect(restaurantParamsSchema.safeParse({ restaurantId: "42" }).success).toBe(false);
+  });
+});
+
+const publicQueryFields = (query: unknown): string[] => {
+  const result = publicRestaurantListQuerySchema.safeParse(query);
+  return result.success ? [] : [...new Set(result.error.issues.map((issue) => issue.path.join(".")))];
+};
+
+describe("publicRestaurantListQuerySchema", () => {
+  it("defaults page, limit and sort, trims text, coerces numbers and drops unknown keys", () => {
+    expect(
+      publicRestaurantListQuerySchema.parse({
+        search: "  nile  ",
+        cuisine: "  Grills  ",
+        minRating: "4.5",
+        maxDeliveryFee: "25.5",
+        unknownKey: "ignored",
+      }),
+    ).toStrictEqual({
+      page: 1,
+      limit: 20,
+      sort: "rating_desc",
+      search: "nile",
+      cuisine: "Grills",
+      minRating: 4.5,
+      maxDeliveryFee: 25.5,
+    });
+  });
+
+  it("fills defaults on an empty query", () => {
+    expect(publicRestaurantListQuerySchema.parse({})).toStrictEqual({
+      page: 1,
+      limit: 20,
+      sort: "rating_desc",
+    });
+  });
+
+  it.each(["open", "closed", "busy"])("accepts availabilityStatus %s", (availabilityStatus) => {
+    expect(publicQueryFields({ availabilityStatus })).toEqual([]);
+  });
+
+  it.each(["rating_desc", "delivery_time_asc", "delivery_fee_asc", "name_asc"])("accepts sort %s", (sort) => {
+    expect(publicQueryFields({ sort })).toEqual([]);
+  });
+
+  it("accepts boundary values for minRating, maxDeliveryFee, search and cuisine", () => {
+    expect(publicQueryFields({ minRating: "0", maxDeliveryFee: "0" })).toEqual([]);
+    expect(publicQueryFields({ minRating: "5", maxDeliveryFee: "99999999.99" })).toEqual([]);
+    expect(publicQueryFields({ search: "a".repeat(150), cuisine: "b".repeat(150) })).toEqual([]);
+  });
+
+  it.each([
+    ["cityId", "cairo"],
+    ["availabilityStatus", "paused"],
+    ["sort", "newest"],
+    ["minRating", "-0.1"],
+    ["minRating", "5.1"],
+    ["minRating", "abc"],
+    ["minRating", ""],
+    ["maxDeliveryFee", "-1"],
+    ["maxDeliveryFee", "100000000"],
+    ["maxDeliveryFee", "abc"],
+    ["maxDeliveryFee", "   "],
+    ["search", "   "],
+    ["search", "a".repeat(151)],
+    ["cuisine", "   "],
+    ["cuisine", "b".repeat(151)],
+    ["page", "0"],
+    ["limit", "101"],
+  ])("rejects %s=%s", (field, value) => {
+    expect(publicQueryFields({ [field]: value })).toEqual([field]);
+  });
+
+  it("rejects repeated query parameters that Express turns into arrays", () => {
+    expect(publicQueryFields({ sort: ["name_asc", "rating_desc"] })).toEqual(["sort"]);
   });
 });

@@ -4,10 +4,23 @@ import {
   toAdminRestaurantSummary,
   toCuisineResponse,
   toOperatingHourResponse,
+  toPublicBranch,
+  toPublicBranchSummary,
+  toPublicOperatingHour,
+  toPublicPromotion,
+  toPublicRestaurantDetail,
+  toPublicRestaurantSummary,
   toRestaurantBranchResponse,
   toRestaurantProfileResponse,
 } from "../restaurants.mapper.js";
-import type { BranchCity, BranchRow, CuisineRow, OperatingHourRow, RestaurantRow } from "../restaurants.types.js";
+import type {
+  BranchCity,
+  BranchRow,
+  CuisineRow,
+  OperatingHourRow,
+  PromotionRow,
+  RestaurantRow,
+} from "../restaurants.types.js";
 
 const restaurantRow = {
   id: "restaurant-1",
@@ -215,5 +228,134 @@ describe("toCuisineResponse", () => {
     const result = toCuisineResponse(row);
 
     expect(result.updatedAt).toBeNull();
+  });
+});
+
+describe("public restaurant mappers", () => {
+  const city = { id: "city-1", name: "Cairo", country: "Egypt" } as BranchCity;
+
+  it("toPublicBranchSummary omits isActive and timestamps", () => {
+    expect(toPublicBranchSummary(branchRow, city)).toStrictEqual({
+      id: "branch-1",
+      label: "Ramses Branch",
+      city: { id: "city-1", name: "Cairo", country: "Egypt" },
+      street: "15 Ramses St",
+      building: "Building 4",
+      latitude: -30.0561,
+      longitude: 31.2394,
+      availabilityStatus: "open",
+    });
+  });
+
+  it("toPublicOperatingHour formats HH:mm and omits id", () => {
+    const hour = {
+      id: "hour-1",
+      branchId: "branch-1",
+      dayOfWeek: 1,
+      opensAt: "09:00:00",
+      closesAt: "23:30:00",
+      isClosed: false,
+    } as unknown as OperatingHourRow;
+
+    expect(toPublicOperatingHour(hour)).toStrictEqual({
+      dayOfWeek: 1,
+      opensAt: "09:00",
+      closesAt: "23:30",
+      isClosed: false,
+    });
+  });
+
+  it("toPublicBranch attaches mapped operatingHours", () => {
+    const hour = {
+      id: "hour-1",
+      dayOfWeek: 0,
+      opensAt: null,
+      closesAt: null,
+      isClosed: true,
+    } as unknown as OperatingHourRow;
+
+    expect(toPublicBranch(branchRow, city, [hour])).toStrictEqual({
+      id: "branch-1",
+      label: "Ramses Branch",
+      city: { id: "city-1", name: "Cairo", country: "Egypt" },
+      street: "15 Ramses St",
+      building: "Building 4",
+      latitude: -30.0561,
+      longitude: 31.2394,
+      availabilityStatus: "open",
+      operatingHours: [{ dayOfWeek: 0, opensAt: null, closesAt: null, isClosed: true }],
+    });
+  });
+
+  it("toPublicPromotion converts discountValue and ISO timestamps and omits internal columns", () => {
+    const promo = {
+      id: "promo-1",
+      restaurantId: "restaurant-1",
+      title: "20% off",
+      discountType: "percentage",
+      discountValue: "20.50",
+      startsAt: "2026-12-01 00:00:00",
+      endsAt: "2026-12-31 23:59:59",
+      isActive: true,
+      createdAt: "2026-11-01 00:00:00",
+      updatedAt: null,
+    } as unknown as PromotionRow;
+
+    expect(toPublicPromotion(promo)).toStrictEqual({
+      id: "promo-1",
+      title: "20% off",
+      discountType: "percentage",
+      discountValue: 20.5,
+      startsAt: "2026-12-01T00:00:00.000Z",
+      endsAt: "2026-12-31T23:59:59.000Z",
+    });
+  });
+
+  it("toPublicRestaurantSummary exposes only public fields", () => {
+    const branch = toPublicBranchSummary(branchRow, city);
+
+    expect(toPublicRestaurantSummary(restaurantRow, ["Grills", "Mezze"], [branch])).toStrictEqual({
+      id: "restaurant-1",
+      name: "Nile Grill House",
+      description: "Grills.",
+      logoUrl: null,
+      coverImageUrl: null,
+      minimumOrderAmount: 100.5,
+      deliveryFee: 25,
+      estimatedDeliveryTime: 35,
+      ratingAverage: 4.5,
+      ratingCount: 128,
+      cuisines: ["Grills", "Mezze"],
+      branches: [branch],
+    });
+  });
+
+  it("toPublicRestaurantDetail exposes only public fields with createdAt, branches and promotions", () => {
+    const branch = toPublicBranch(branchRow, city, []);
+    const promo = toPublicPromotion({
+      id: "promo-1",
+      title: "Free delivery",
+      discountType: "free_shipping",
+      discountValue: "0.00",
+      startsAt: "2026-12-01 00:00:00",
+      endsAt: "2026-12-31 23:59:59",
+    } as unknown as PromotionRow);
+
+    expect(toPublicRestaurantDetail(restaurantRow, ["Grills"], [branch], [promo])).toStrictEqual({
+      id: "restaurant-1",
+      name: "Nile Grill House",
+      description: "Grills.",
+      logoUrl: null,
+      coverImageUrl: null,
+      minimumOrderAmount: 100.5,
+      deliveryFee: 25,
+      estimatedDeliveryTime: 35,
+      ratingAverage: 4.5,
+      ratingCount: 128,
+      cuisines: ["Grills"],
+      branches: [branch],
+      activePromotions: [promo],
+      createdAt: "2026-12-17T10:00:00.000Z",
+    });
   });
 });

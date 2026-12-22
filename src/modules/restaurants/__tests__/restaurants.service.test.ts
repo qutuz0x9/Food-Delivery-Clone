@@ -19,6 +19,11 @@ import type {
   BranchWithCityRow,
   NewBranch,
   NewRestaurant,
+  OperatingHourRow,
+  PromotionRow,
+  PublicRestaurantDetailRow,
+  PublicRestaurantFilters,
+  PublicRestaurantSummaryRow,
   RestaurantProfileChanges,
   RestaurantRow,
   RestaurantWithUserRow,
@@ -96,6 +101,41 @@ const setup = () => {
   };
   const repository = {
     findPublicCuisineNames: vi.fn(async (): Promise<string[]> => []),
+    findPublic: vi.fn(
+      async (
+        _filters: PublicRestaurantFilters,
+        _page: { page: number; limit: number },
+      ): Promise<{ rows: PublicRestaurantSummaryRow[]; totalItems: number }> => ({
+        rows: [{ restaurant: restaurantRow, branches: [branchWithCity], cuisines: ["Grills"] }],
+        totalItems: 25,
+      }),
+    ),
+    findPublicById: vi.fn(
+      async (_restaurantId: string): Promise<PublicRestaurantDetailRow | null> => ({
+        restaurant: restaurantRow,
+        branches: [
+          {
+            branch: branchWithCity,
+            operatingHours: [
+              { id: "hour-1", branchId: "branch-1", dayOfWeek: 0, opensAt: "09:00:00", closesAt: "23:00:00", isClosed: false } as unknown as OperatingHourRow,
+            ],
+          },
+        ],
+        cuisines: ["Grills"],
+        activePromotions: [
+          {
+            id: "promo-1",
+            restaurantId: "restaurant-1",
+            title: "20% off",
+            discountType: "percentage",
+            discountValue: "20.00",
+            startsAt: "2026-12-01 00:00:00",
+            endsAt: "2026-12-31 23:59:59",
+            isActive: true,
+          } as unknown as PromotionRow,
+        ],
+      }),
+    ),
     createRestaurant: vi.fn(async (_data: NewRestaurant, _client?: DbClient): Promise<RestaurantRow> => restaurantRow),
     createBranch: vi.fn(
       async (_restaurantId: string, _data: NewBranch, _client?: DbClient): Promise<BranchRow> => branchRow,
@@ -528,6 +568,133 @@ describe("RestaurantsService", () => {
         RestaurantNotFoundError,
       );
       expect(audit.record).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("listPublic", () => {
+    it("passes filters and paging to the repository and maps summaries with pagination", async () => {
+      const { service, repository } = setup();
+
+      const result = await service.listPublic({
+        cityId: "city-1",
+        cuisine: "Grills",
+        availabilityStatus: "open",
+        minRating: 4,
+        maxDeliveryFee: 30,
+        search: "nile",
+        sort: "name_asc",
+        page: 2,
+        limit: 10,
+      });
+
+      expect(repository.findPublic).toHaveBeenCalledExactlyOnceWith(
+        {
+          cityId: "city-1",
+          cuisine: "Grills",
+          availabilityStatus: "open",
+          minRating: 4,
+          maxDeliveryFee: 30,
+          search: "nile",
+          sort: "name_asc",
+        },
+        { page: 2, limit: 10 },
+      );
+      expect(result).toStrictEqual({
+        items: [
+          {
+            id: "restaurant-1",
+            name: "Nile Grill House",
+            description: null,
+            logoUrl: null,
+            coverImageUrl: null,
+            minimumOrderAmount: 0,
+            deliveryFee: 0,
+            estimatedDeliveryTime: null,
+            ratingAverage: 0,
+            ratingCount: 0,
+            cuisines: ["Grills"],
+            branches: [
+              {
+                id: "branch-1",
+                label: "Ramses Branch",
+                city: { id: "city-1", name: "Cairo", country: "Egypt" },
+                street: "15 Ramses St",
+                building: null,
+                latitude: 30.0561,
+                longitude: 31.2394,
+                availabilityStatus: "closed",
+              },
+            ],
+          },
+        ],
+        pagination: { page: 2, limit: 10, totalItems: 25, totalPages: 3 },
+      });
+    });
+
+    it("returns an empty page when no restaurants match", async () => {
+      const { service, repository } = setup();
+      repository.findPublic.mockResolvedValueOnce({ rows: [], totalItems: 0 });
+
+      const result = await service.listPublic({ sort: "rating_desc", page: 1, limit: 20 });
+
+      expect(result).toStrictEqual({
+        items: [],
+        pagination: { page: 1, limit: 20, totalItems: 0, totalPages: 0 },
+      });
+    });
+  });
+
+  describe("getPublicById", () => {
+    it("returns the mapped public restaurant detail", async () => {
+      const { service, repository } = setup();
+
+      const result = await service.getPublicById("restaurant-1");
+
+      expect(repository.findPublicById).toHaveBeenCalledExactlyOnceWith("restaurant-1");
+      expect(result).toStrictEqual({
+        id: "restaurant-1",
+        name: "Nile Grill House",
+        description: null,
+        logoUrl: null,
+        coverImageUrl: null,
+        minimumOrderAmount: 0,
+        deliveryFee: 0,
+        estimatedDeliveryTime: null,
+        ratingAverage: 0,
+        ratingCount: 0,
+        cuisines: ["Grills"],
+        branches: [
+          {
+            id: "branch-1",
+            label: "Ramses Branch",
+            city: { id: "city-1", name: "Cairo", country: "Egypt" },
+            street: "15 Ramses St",
+            building: null,
+            latitude: 30.0561,
+            longitude: 31.2394,
+            availabilityStatus: "closed",
+            operatingHours: [{ dayOfWeek: 0, opensAt: "09:00", closesAt: "23:00", isClosed: false }],
+          },
+        ],
+        activePromotions: [
+          {
+            id: "promo-1",
+            title: "20% off",
+            discountType: "percentage",
+            discountValue: 20,
+            startsAt: "2026-12-01T00:00:00.000Z",
+            endsAt: "2026-12-31T23:59:59.000Z",
+          },
+        ],
+        createdAt: "2026-12-17T10:00:00.000Z",
+      });
+    });
+
+    it("throws RestaurantNotFoundError when the repository returns null", async () => {
+      const { service, repository } = setup();
+      repository.findPublicById.mockResolvedValueOnce(null);
+
+      await expect(service.getPublicById("missing-id")).rejects.toBeInstanceOf(RestaurantNotFoundError);
     });
   });
 });
