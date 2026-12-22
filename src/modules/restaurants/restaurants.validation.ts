@@ -1,7 +1,12 @@
 import { z } from "zod";
 import { paginationQuerySchema } from "../../common/pagination.js";
 import { CONTROL_OR_FORMAT_CHARACTER, E164_PHONE } from "../customers/customers.validation.js";
-import { RESTAURANT_STATUSES, type AccountStatus } from "./restaurants.types.js";
+import {
+  BRANCH_AVAILABILITY_STATUSES,
+  PUBLIC_RESTAURANT_SORTS,
+  RESTAURANT_STATUSES,
+  type AccountStatus,
+} from "./restaurants.types.js";
 
 export const plainText = (label: string, max: number) =>
   z
@@ -100,3 +105,49 @@ export const restaurantParamsSchema = z.object({
   restaurantId: z.uuid("Restaurant id must be a valid UUID"),
 });
 export type RestaurantParams = z.infer<typeof restaurantParamsSchema>;
+
+// Reject blank query strings so Number("") doesn't silently turn into 0.
+const queryNumber = (label: string) =>
+  z.preprocess(
+    (value) => (typeof value === "string" && value.trim() === "" ? Number.NaN : value),
+    z.coerce.number(`${label} must be a number`),
+  );
+
+export const publicRestaurantListQuerySchema = paginationQuerySchema.extend({
+  search: z
+    .string("Search must be text")
+    .trim()
+    .min(1, "Search must not be empty")
+    .max(150, "Search must be at most 150 characters")
+    .optional(),
+  cityId: z.uuid("City id must be a valid UUID").optional(),
+  cuisine: z
+    .string("Cuisine must be text")
+    .trim()
+    .min(1, "Cuisine must not be empty")
+    .max(150, "Cuisine must be at most 150 characters")
+    .optional(),
+  availabilityStatus: z
+    .enum(BRANCH_AVAILABILITY_STATUSES, "Availability status must be open, closed or busy")
+    .optional(),
+  minRating: queryNumber("Minimum rating")
+    .pipe(
+      z
+        .number("Minimum rating must be a number")
+        .min(0, "Minimum rating must be between 0 and 5")
+        .max(5, "Minimum rating must be between 0 and 5"),
+    )
+    .optional(),
+  maxDeliveryFee: queryNumber("Maximum delivery fee")
+    .pipe(
+      z
+        .number("Maximum delivery fee must be a number")
+        .min(0, "Maximum delivery fee can't be negative")
+        .max(MAX_AMOUNT, `Maximum delivery fee must be at most ${MAX_AMOUNT}`),
+    )
+    .optional(),
+  sort: z
+    .enum(PUBLIC_RESTAURANT_SORTS, "Sort must be rating_desc, delivery_time_asc, delivery_fee_asc or name_asc")
+    .default(PUBLIC_RESTAURANT_SORTS.rating_desc),
+});
+export type PublicRestaurantListQuery = z.infer<typeof publicRestaurantListQuerySchema>;

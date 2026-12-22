@@ -143,6 +143,9 @@ listRestaurants:
                     estimatedDeliveryTime: 35
                     ratingAverage: 4.5
                     ratingCount: 128
+                    cuisines:
+                      - Grills
+                      - Mezze
                     branches:
                       - id: 8c1f0a52-3b7d-4e9a-a6c4-2d5e7f9b1a30
                         label: Ramses Branch
@@ -178,7 +181,8 @@ getRestaurant:
       by `restaurantId`, including its active branches (each with its
       address and operating hours) and currently active promotions.
 
-      Only restaurants with `approved` status are visible; any other
+      Only restaurants with `approved` status, an `active` account,
+      and at least one active branch are visible; any other
       restaurant is reported as `404`.
 
       Publicly accessible; no authentication required.
@@ -219,6 +223,9 @@ getRestaurant:
                   estimatedDeliveryTime: 35
                   ratingAverage: 4.5
                   ratingCount: 128
+                  cuisines:
+                    - Grills
+                    - Mezze
                   branches:
                     - id: 8c1f0a52-3b7d-4e9a-a6c4-2d5e7f9b1a30
                       label: Ramses Branch
@@ -248,6 +255,9 @@ getRestaurant:
                       startsAt: "2024-06-01T00:00:00.000Z"
                       endsAt: "2024-06-30T23:59:59.000Z"
                   createdAt: "2023-11-10T08:00:00.000Z"
+
+      "400":
+        $ref: "../responses/common.yaml#/ValidationError"
 
       "404":
         $ref: "../responses/common.yaml#/NotFound"

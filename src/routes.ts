@@ -12,6 +12,7 @@ import {
   adminRestaurantsRouter,
   branchOperatingHoursRouter,
   cuisinesRouter,
+  publicRestaurantsRouter,
   restaurantBranchesRouter,
   restaurantCuisinesRouter,
   restaurantRouter,
@@ -39,6 +40,7 @@ apiRouter.use("/restaurants/me/menu-items", authenticate, requireRole(ROLE_NAMES
 apiRouter.use("/restaurants/me/categories", authenticate, requireRole(ROLE_NAMES.restaurant), menuCategoriesRouter);
 apiRouter.use("/restaurants/me/cuisines", authenticate, requireRole(ROLE_NAMES.restaurant), restaurantCuisinesRouter);
 apiRouter.use("/restaurants/me", authenticate, requireRole(ROLE_NAMES.restaurant), restaurantRouter);
+apiRouter.use("/restaurants", publicRestaurantsRouter);
 // Guarded here, not in the customers module: auth.module imports customers, so the reverse import would be circular.
 apiRouter.use("/customers", authenticate, requireRole(ROLE_NAMES.customer), customersRouter);
 apiRouter.use("/driver", authenticate, requireRole(ROLE_NAMES.driver), driversRouter);

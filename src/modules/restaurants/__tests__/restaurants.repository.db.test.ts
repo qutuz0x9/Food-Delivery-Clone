@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Numeric, TimestampString, Varchar } from "@prisma/orm-postgres/target/codec-types";
+import type { Numeric, TimeString, TimestampString, Varchar } from "@prisma/orm-postgres/target/codec-types";
 import { afterAll, describe, expect, it } from "vitest";
 import { db, type Tx } from "../../../prisma/db.js";
 import { withRollback } from "../../../test/with-rollback.js";
@@ -574,4 +574,439 @@ describe("RestaurantsRepository registration decision (database)", () => {
       });
     });
   });
+});
+
+describe("RestaurantsRepository public browse and detail (database)", () => {
+    interface PublicBranchFixture {
+      readonly cityId: string;
+      readonly label: string;
+      readonly availabilityStatus?: "open" | "closed" | "busy";
+      readonly isActive?: boolean;
+      readonly hours?: readonly {
+        readonly dayOfWeek: number;
+        readonly opensAt?: string | null;
+        readonly closesAt?: string | null;
+        readonly isClosed?: boolean;
+      }[];
+    }
+
+    interface PublicPromoFixture {
+      readonly title: string;
+      readonly discountType?: "percentage" | "fixed" | "free_shipping" | "buy_one_get_one";
+      readonly discountValue?: string;
+      readonly startsAt: Date;
+      readonly endsAt: Date;
+      readonly isActive?: boolean;
+    }
+
+    interface PublicRestaurantFixture {
+      readonly name: string;
+      readonly status?: "pending" | "approved" | "rejected" | null;
+      readonly accountStatus?: "active" | "inactive" | "locked" | "suspended";
+      readonly deleted?: boolean;
+      readonly ratingAverage?: string;
+      readonly ratingCount?: number;
+      readonly deliveryFee?: string;
+      readonly estimatedDeliveryTime?: number | null;
+      readonly branches?: readonly PublicBranchFixture[];
+      readonly cuisines?: readonly { readonly name: string; readonly isActive?: boolean }[];
+      readonly promotions?: readonly PublicPromoFixture[];
+    }
+
+    const createPublicRestaurant = async (tx: Tx, fixture: PublicRestaurantFixture): Promise<string> => {
+      const userId = randomUUID();
+      await tx.orm.identity.User.create({
+        id: userId,
+        email: `pub-${userId}@example.com`,
+        normalizedEmail: `pub-${userId}@example.com`,
+        passwordHash: "scrypt$salt$hash",
+        phoneNumber: `+2015${Math.floor(Math.random() * 1e8).toString().padStart(8, "0")}`,
+        accountStatus: fixture.accountStatus ?? "active",
+        deletedAt: fixture.deleted ? (new Date().toISOString() as TimestampString<6>) : null,
+      });
+
+      const restaurantId = randomUUID();
+      await tx.orm.public.Restaurant.create({
+        id: restaurantId,
+        userId,
+        name: fixture.name as Varchar<150>,
+        status: fixture.status === undefined ? "approved" : fixture.status,
+        ratingAverage: (fixture.ratingAverage ?? "0.00") as Numeric<3, 2>,
+        ratingCount: fixture.ratingCount ?? 0,
+        deliveryFee: (fixture.deliveryFee ?? "0.00") as Numeric<10, 2>,
+        estimatedDeliveryTime: fixture.estimatedDeliveryTime === undefined ? null : fixture.estimatedDeliveryTime,
+      });
+
+      for (const branch of fixture.branches ?? []) {
+        const branchId = randomUUID();
+        await tx.orm.public.RestaurantBranch.create({
+          id: branchId,
+          restaurantId,
+          cityId: branch.cityId,
+          label: branch.label as Varchar<100>,
+          street: "10 Nile St",
+          latitude: "30.044420" as Numeric<9, 6>,
+          longitude: "31.235712" as Numeric<9, 6>,
+          availabilityStatus: branch.availabilityStatus ?? "open",
+          isActive: branch.isActive ?? true,
+        });
+        for (const hour of branch.hours ?? []) {
+          await tx.orm.public.RestaurantOperatingHour.create({
+            id: randomUUID(),
+            branchId,
+            dayOfWeek: hour.dayOfWeek,
+            opensAt: (hour.opensAt ?? null) as TimeString<6> | null,
+            closesAt: (hour.closesAt ?? null) as TimeString<6> | null,
+            isClosed: hour.isClosed ?? false,
+          });
+        }
+      }
+
+      for (const cuisine of fixture.cuisines ?? []) {
+        await tx.orm.public.RestaurantCategory.create({
+          id: randomUUID(),
+          restaurantId,
+          name: cuisine.name as Varchar<150>,
+          isActive: cuisine.isActive ?? true,
+        });
+      }
+
+      for (const promo of fixture.promotions ?? []) {
+        await tx.orm.public.RestaurantPromotion.create({
+          id: randomUUID(),
+          restaurantId,
+          title: promo.title,
+          discountType: promo.discountType ?? "percentage",
+          discountValue: (promo.discountValue ?? "15.00") as Numeric<10, 2>,
+          startsAt: promo.startsAt.toISOString() as TimestampString<6>,
+          endsAt: promo.endsAt.toISOString() as TimestampString<6>,
+          isActive: promo.isActive ?? true,
+        });
+      }
+
+      return restaurantId;
+    };
+
+    describe("findPublic", () => {
+      it("includes only approved restaurants with an active non-deleted account and an active branch", async () => {
+        await withRollback(async (tx) => {
+          const cityId = await createCity(tx);
+          const tag = randomUUID();
+          const visible = await createPublicRestaurant(tx, {
+            name: `${tag} Visible`,
+            branches: [{ cityId, label: "Main" }],
+          });
+          await createPublicRestaurant(tx, {
+            name: `${tag} Pending`,
+            status: "pending",
+            branches: [{ cityId, label: "Main" }],
+          });
+          await createPublicRestaurant(tx, {
+            name: `${tag} Rejected`,
+            status: "rejected",
+            branches: [{ cityId, label: "Main" }],
+          });
+          await createPublicRestaurant(tx, {
+            name: `${tag} NullStatus`,
+            status: null,
+            branches: [{ cityId, label: "Main" }],
+          });
+          await createPublicRestaurant(tx, {
+            name: `${tag} Suspended`,
+            accountStatus: "suspended",
+            branches: [{ cityId, label: "Main" }],
+          });
+          await createPublicRestaurant(tx, {
+            name: `${tag} Deleted`,
+            deleted: true,
+            branches: [{ cityId, label: "Main" }],
+          });
+          await createPublicRestaurant(tx, {
+            name: `${tag} InactiveBranch`,
+            branches: [{ cityId, label: "Main", isActive: false }],
+          });
+          await createPublicRestaurant(tx, {
+            name: `${tag} NoBranch`,
+            branches: [],
+          });
+
+          const { rows, totalItems } = await repository.findPublic(
+            { search: tag, sort: "rating_desc" },
+            { page: 1, limit: 20 },
+            tx,
+          );
+
+          expect(totalItems).toBe(1);
+          expect(rows.map((row) => row.restaurant.id)).toStrictEqual([visible]);
+        });
+      });
+
+      it("deduplicates multi-branch restaurants, scopes branches to cityId, and enforces same-branch availability", async () => {
+        await withRollback(async (tx) => {
+          const cairo = await createCity(tx, `Cairo-${randomUUID()}`);
+          const alex = await createCity(tx, `Alex-${randomUUID()}`);
+          const tag = randomUUID();
+
+          const matching = await createPublicRestaurant(tx, {
+            name: `${tag} Matching`,
+            branches: [
+              { cityId: cairo, label: "Cairo Open", availabilityStatus: "open", isActive: true },
+              { cityId: cairo, label: "Cairo Closed", availabilityStatus: "closed", isActive: true },
+              { cityId: cairo, label: "Cairo Inactive", availabilityStatus: "open", isActive: false },
+              { cityId: alex, label: "Alex Open", availabilityStatus: "open", isActive: true },
+            ],
+          });
+
+          await createPublicRestaurant(tx, {
+            name: `${tag} SplitMismatch`,
+            branches: [
+              { cityId: cairo, label: "Cairo Closed", availabilityStatus: "closed", isActive: true },
+              { cityId: alex, label: "Alex Open", availabilityStatus: "open", isActive: true },
+            ],
+          });
+
+          const { rows, totalItems } = await repository.findPublic(
+            { search: tag, cityId: cairo, availabilityStatus: "open", sort: "rating_desc" },
+            { page: 1, limit: 20 },
+            tx,
+          );
+
+          expect(totalItems).toBe(1);
+          expect(rows.map((row) => row.restaurant.id)).toStrictEqual([matching]);
+          expect(rows[0]?.branches.map((branch) => branch.label).sort()).toStrictEqual(["Cairo Closed", "Cairo Open"]);
+        });
+      });
+
+      it("filters by cuisine (case-insensitive exact, active only) and escapes LIKE wildcards in search and cuisine", async () => {
+        await withRollback(async (tx) => {
+          const cityId = await createCity(tx);
+          const tag = randomUUID();
+          const grills = await createPublicRestaurant(tx, {
+            name: `${tag} 100% Grill_House`,
+            branches: [{ cityId, label: "Main" }],
+            cuisines: [
+              { name: "Grills", isActive: true },
+              { name: "HiddenTag", isActive: false },
+            ],
+          });
+          await createPublicRestaurant(tx, {
+            name: `${tag} 1000 GrillXHouse`,
+            branches: [{ cityId, label: "Main" }],
+            cuisines: [{ name: "Grills Express", isActive: true }],
+          });
+
+          const byCuisine = await repository.findPublic(
+            { search: tag, cuisine: "grills", sort: "rating_desc" },
+            { page: 1, limit: 20 },
+            tx,
+          );
+          expect(byCuisine.rows.map((row) => row.restaurant.id)).toStrictEqual([grills]);
+          expect(byCuisine.rows[0]?.cuisines).toStrictEqual(["Grills"]);
+
+          const byInactiveCuisine = await repository.findPublic(
+            { search: tag, cuisine: "HiddenTag", sort: "rating_desc" },
+            { page: 1, limit: 20 },
+            tx,
+          );
+          expect(byInactiveCuisine.totalItems).toBe(0);
+
+          const byWildcardSearch = await repository.findPublic(
+            { search: `${tag} 100% Grill_`, sort: "rating_desc" },
+            { page: 1, limit: 20 },
+            tx,
+          );
+          expect(byWildcardSearch.rows.map((row) => row.restaurant.id)).toStrictEqual([grills]);
+        });
+      });
+
+      it("filters by minRating and maxDeliveryFee inclusively", async () => {
+        await withRollback(async (tx) => {
+          const cityId = await createCity(tx);
+          const tag = randomUUID();
+          const boundary = await createPublicRestaurant(tx, {
+            name: `${tag} Boundary`,
+            ratingAverage: "4.00",
+            deliveryFee: "30.00",
+            branches: [{ cityId, label: "Main" }],
+          });
+          await createPublicRestaurant(tx, {
+            name: `${tag} LowRating`,
+            ratingAverage: "3.99",
+            deliveryFee: "10.00",
+            branches: [{ cityId, label: "Main" }],
+          });
+          await createPublicRestaurant(tx, {
+            name: `${tag} HighFee`,
+            ratingAverage: "4.90",
+            deliveryFee: "30.01",
+            branches: [{ cityId, label: "Main" }],
+          });
+
+          const { rows, totalItems } = await repository.findPublic(
+            { search: tag, minRating: 4, maxDeliveryFee: 30, sort: "rating_desc" },
+            { page: 1, limit: 20 },
+            tx,
+          );
+
+          expect(totalItems).toBe(1);
+          expect(rows.map((row) => row.restaurant.id)).toStrictEqual([boundary]);
+        });
+      });
+
+      it("sorts by all 4 options with NULLS LAST and paginates accurately even past the last page", async () => {
+        await withRollback(async (tx) => {
+          const cityId = await createCity(tx);
+          const tag = randomUUID();
+          const a = await createPublicRestaurant(tx, {
+            name: `${tag} Alpha`,
+            ratingAverage: "4.50",
+            ratingCount: 10,
+            deliveryFee: "25.00",
+            estimatedDeliveryTime: 40,
+            branches: [{ cityId, label: "Main" }],
+          });
+          const b = await createPublicRestaurant(tx, {
+            name: `${tag} Beta`,
+            ratingAverage: "4.50",
+            ratingCount: 50,
+            deliveryFee: "10.00",
+            estimatedDeliveryTime: null,
+            branches: [{ cityId, label: "Main" }],
+          });
+          const c = await createPublicRestaurant(tx, {
+            name: `${tag} Gamma`,
+            ratingAverage: "4.90",
+            ratingCount: 5,
+            deliveryFee: "15.00",
+            estimatedDeliveryTime: 20,
+            branches: [{ cityId, label: "Main" }],
+          });
+
+          const byRating = await repository.findPublic(
+            { search: tag, sort: "rating_desc" },
+            { page: 1, limit: 10 },
+            tx,
+          );
+          expect(byRating.rows.map((r) => r.restaurant.id)).toStrictEqual([c, b, a]);
+
+          const byTime = await repository.findPublic(
+            { search: tag, sort: "delivery_time_asc" },
+            { page: 1, limit: 10 },
+            tx,
+          );
+          expect(byTime.rows.map((r) => r.restaurant.id)).toStrictEqual([c, a, b]);
+
+          const byFee = await repository.findPublic(
+            { search: tag, sort: "delivery_fee_asc" },
+            { page: 1, limit: 10 },
+            tx,
+          );
+          expect(byFee.rows.map((r) => r.restaurant.id)).toStrictEqual([b, c, a]);
+
+          const byName = await repository.findPublic(
+            { search: tag, sort: "name_asc" },
+            { page: 1, limit: 10 },
+            tx,
+          );
+          expect(byName.rows.map((r) => r.restaurant.id)).toStrictEqual([a, b, c]);
+
+          const page2 = await repository.findPublic(
+            { search: tag, sort: "name_asc" },
+            { page: 2, limit: 2 },
+            tx,
+          );
+          expect(page2.totalItems).toBe(3);
+          expect(page2.rows.map((r) => r.restaurant.id)).toStrictEqual([c]);
+
+          const pastEnd = await repository.findPublic(
+            { search: tag, sort: "name_asc" },
+            { page: 5, limit: 2 },
+            tx,
+          );
+          expect(pastEnd.totalItems).toBe(3);
+          expect(pastEnd.rows).toStrictEqual([]);
+        });
+      });
+    });
+
+    describe("findPublicById", () => {
+      it("returns active branches with sorted hours, active cuisines, and only currently active promotions", async () => {
+        await withRollback(async (tx) => {
+          const cityId = await createCity(tx);
+          const now = Date.now();
+          const dayMs = 24 * 60 * 60 * 1000;
+          const id = await createPublicRestaurant(tx, {
+            name: `Detail ${randomUUID()}`,
+            branches: [
+              {
+                cityId,
+                label: "Active Branch",
+                isActive: true,
+                hours: [
+                  { dayOfWeek: 2, opensAt: "10:00:00", closesAt: "22:00:00" },
+                  { dayOfWeek: 0, opensAt: "09:00:00", closesAt: "23:00:00" },
+                ],
+              },
+              { cityId, label: "Inactive Branch", isActive: false },
+            ],
+            cuisines: [
+              { name: "Mezze", isActive: true },
+              { name: "Grills", isActive: true },
+              { name: "InactiveCuisine", isActive: false },
+            ],
+            promotions: [
+              { title: "Active Promo", startsAt: new Date(now - dayMs), endsAt: new Date(now + dayMs), isActive: true },
+              { title: "Expired Promo", startsAt: new Date(now - 2 * dayMs), endsAt: new Date(now - dayMs), isActive: true },
+              { title: "Future Promo", startsAt: new Date(now + dayMs), endsAt: new Date(now + 2 * dayMs), isActive: true },
+              { title: "Inactive Promo", startsAt: new Date(now - dayMs), endsAt: new Date(now + dayMs), isActive: false },
+            ],
+          });
+
+          const found = await repository.findPublicById(id, tx);
+
+          expect(found).not.toBeNull();
+          expect(found?.branches.map((b) => b.branch.label)).toStrictEqual(["Active Branch"]);
+          expect(found?.branches[0]?.operatingHours.map((h) => h.dayOfWeek)).toStrictEqual([0, 2]);
+          expect(found?.cuisines).toStrictEqual(["Grills", "Mezze"]);
+          expect(found?.activePromotions.map((p) => p.title)).toStrictEqual(["Active Promo"]);
+        });
+      });
+
+      it("returns null for unknown, non-approved, suspended, deleted, or zero-active-branch restaurants", async () => {
+        await withRollback(async (tx) => {
+          const cityId = await createCity(tx);
+          const pending = await createPublicRestaurant(tx, {
+            name: `P ${randomUUID()}`,
+            status: "pending",
+            branches: [{ cityId, label: "Main" }],
+          });
+          const rejected = await createPublicRestaurant(tx, {
+            name: `R ${randomUUID()}`,
+            status: "rejected",
+            branches: [{ cityId, label: "Main" }],
+          });
+          const suspended = await createPublicRestaurant(tx, {
+            name: `S ${randomUUID()}`,
+            accountStatus: "suspended",
+            branches: [{ cityId, label: "Main" }],
+          });
+          const deleted = await createPublicRestaurant(tx, {
+            name: `D ${randomUUID()}`,
+            deleted: true,
+            branches: [{ cityId, label: "Main" }],
+          });
+          const noActiveBranch = await createPublicRestaurant(tx, {
+            name: `N ${randomUUID()}`,
+            branches: [{ cityId, label: "Main", isActive: false }],
+          });
+
+          expect(await repository.findPublicById(randomUUID(), tx)).toBeNull();
+          expect(await repository.findPublicById(pending, tx)).toBeNull();
+          expect(await repository.findPublicById(rejected, tx)).toBeNull();
+          expect(await repository.findPublicById(suspended, tx)).toBeNull();
+          expect(await repository.findPublicById(deleted, tx)).toBeNull();
+          expect(await repository.findPublicById(noActiveBranch, tx)).toBeNull();
+        });
+      });
+    });
 });

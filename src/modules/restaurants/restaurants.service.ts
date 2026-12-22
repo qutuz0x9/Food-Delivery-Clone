@@ -11,6 +11,11 @@ import {
 import {
   toAdminRestaurantDetail,
   toAdminRestaurantSummary,
+  toPublicBranch,
+  toPublicBranchSummary,
+  toPublicPromotion,
+  toPublicRestaurantDetail,
+  toPublicRestaurantSummary,
   toRestaurantBranchResponse,
   toRestaurantProfileResponse,
 } from "./restaurants.mapper.js";
@@ -22,13 +27,19 @@ import {
   type AdminRestaurantDetail,
   type AdminRestaurantSummary,
   type NewRestaurantProfile,
+  type PublicRestaurantDetail,
+  type PublicRestaurantSummary,
   type RegisteredRestaurantResponse,
   type RegistrationDecision,
   type RestaurantProfileChanges,
   type RestaurantProfileResponse,
   type RestaurantUser,
 } from "./restaurants.types.js";
-import type { AdminRestaurantListQuery, UpdateRestaurantProfileInput } from "./restaurants.validation.js";
+import type {
+  AdminRestaurantListQuery,
+  PublicRestaurantListQuery,
+  UpdateRestaurantProfileInput,
+} from "./restaurants.validation.js";
 
 const emailChanges = (email: string | undefined, currentEmail: string): UserContactChanges =>
   email === undefined || email.toLowerCase() === currentEmail.toLowerCase()
@@ -76,6 +87,32 @@ export class RestaurantsService {
 
   async listPublicCuisines(): Promise<string[]> {
     return this.restaurantsRepository.findPublicCuisineNames();
+  }
+
+  async listPublic(query: PublicRestaurantListQuery): Promise<Page<PublicRestaurantSummary>> {
+    const { page, limit, ...filters } = query;
+    const { rows, totalItems } = await this.restaurantsRepository.findPublic(filters, { page, limit });
+    const items = rows.map(({ restaurant, cuisines, branches }) =>
+      toPublicRestaurantSummary(
+        restaurant,
+        cuisines,
+        branches.flatMap((branch) => (branch.city ? [toPublicBranchSummary(branch, branch.city)] : [])),
+      ),
+    );
+    return { items, pagination: toPagination({ page, limit }, totalItems) };
+  }
+
+  async getPublicById(restaurantId: string): Promise<PublicRestaurantDetail> {
+    const detail = await this.restaurantsRepository.findPublicById(restaurantId);
+    if (!detail) throw new RestaurantNotFoundError();
+    return toPublicRestaurantDetail(
+      detail.restaurant,
+      detail.cuisines,
+      detail.branches.flatMap(({ branch, operatingHours }) =>
+        branch.city ? [toPublicBranch(branch, branch.city, operatingHours)] : [],
+      ),
+      detail.activePromotions.map(toPublicPromotion),
+    );
   }
 
   async assertBranchCityAvailable(cityId: string): Promise<void> {

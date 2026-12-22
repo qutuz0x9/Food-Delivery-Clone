@@ -8,10 +8,17 @@ import type {
   CuisineRow,
   OperatingHourResponse,
   OperatingHourRow,
+  PromotionRow,
+  PublicBranch,
+  PublicBranchSummary,
+  PublicOperatingHour,
+  PublicPromotionResponse,
+  PublicRestaurantDetail,
+  PublicRestaurantSummary,
+  RestaurantAdminUser,
   RestaurantBranchResponse,
   RestaurantProfileResponse,
   RestaurantRow,
-  RestaurantAdminUser,
   RestaurantUser,
 } from "./restaurants.types.js";
 
@@ -106,4 +113,81 @@ export const toAdminRestaurantDetail = (
   estimatedDeliveryTime: restaurant.estimatedDeliveryTime,
   branches,
   updatedAt: restaurant.updatedAt === null ? null : toIsoString(restaurant.updatedAt),
+});
+
+export const toPublicBranchSummary = (branch: BranchRow, city: BranchCity): PublicBranchSummary => ({
+  id: branch.id,
+  label: branch.label,
+  city: { id: city.id, name: city.name, country: city.country },
+  street: branch.street,
+  building: branch.building,
+  latitude: Number(branch.latitude),
+  longitude: Number(branch.longitude),
+  availabilityStatus: branch.availabilityStatus,
+});
+
+export const toPublicOperatingHour = (hour: OperatingHourRow): PublicOperatingHour => ({
+  dayOfWeek: hour.dayOfWeek,
+  opensAt: toHoursAndMinutes(hour.opensAt),
+  closesAt: toHoursAndMinutes(hour.closesAt),
+  isClosed: hour.isClosed,
+});
+
+export const toPublicBranch = (
+  branch: BranchRow,
+  city: BranchCity,
+  operatingHours: readonly OperatingHourRow[],
+): PublicBranch => ({
+  ...toPublicBranchSummary(branch, city),
+  operatingHours: operatingHours.map(toPublicOperatingHour),
+});
+
+export const toPublicPromotion = (promotion: PromotionRow): PublicPromotionResponse => ({
+  id: promotion.id,
+  title: promotion.title,
+  discountType: promotion.discountType,
+  discountValue: Number(promotion.discountValue),
+  startsAt: toIsoString(promotion.startsAt),
+  endsAt: toIsoString(promotion.endsAt),
+});
+
+export const toPublicRestaurantSummary = (
+  restaurant: RestaurantRow,
+  cuisines: readonly string[],
+  branches: readonly PublicBranchSummary[],
+): PublicRestaurantSummary => ({
+  id: restaurant.id,
+  name: restaurant.name,
+  description: restaurant.description,
+  logoUrl: restaurant.logoUrl,
+  coverImageUrl: restaurant.coverImageUrl,
+  minimumOrderAmount: Number(restaurant.minimumOrderAmount ?? 0),
+  deliveryFee: Number(restaurant.deliveryFee ?? 0),
+  estimatedDeliveryTime: restaurant.estimatedDeliveryTime,
+  ratingAverage: Number(restaurant.ratingAverage ?? 0),
+  ratingCount: restaurant.ratingCount ?? 0,
+  cuisines,
+  branches,
+});
+
+export const toPublicRestaurantDetail = (
+  restaurant: RestaurantRow,
+  cuisines: readonly string[],
+  branches: readonly PublicBranch[],
+  activePromotions: readonly PublicPromotionResponse[],
+): PublicRestaurantDetail => ({
+  id: restaurant.id,
+  name: restaurant.name,
+  description: restaurant.description,
+  logoUrl: restaurant.logoUrl,
+  coverImageUrl: restaurant.coverImageUrl,
+  minimumOrderAmount: Number(restaurant.minimumOrderAmount ?? 0),
+  deliveryFee: Number(restaurant.deliveryFee ?? 0),
+  estimatedDeliveryTime: restaurant.estimatedDeliveryTime,
+  ratingAverage: Number(restaurant.ratingAverage ?? 0),
+  ratingCount: restaurant.ratingCount ?? 0,
+  cuisines,
+  branches,
+  activePromotions,
+  createdAt: toIsoString(restaurant.createdAt),
 });
