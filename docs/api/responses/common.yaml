@@ -45,6 +45,15 @@ ValidationError:
               code: VALIDATION_ERROR
               fields:
                 logo: The image must be a JPEG or PNG file
+        invalidDocument:
+          summary: The uploaded document is missing, too large, or not a JPEG, PNG or PDF
+          value:
+            success: false
+            message: Validation failed
+            error:
+              code: VALIDATION_ERROR
+              fields:
+                file: The document must be a JPEG, PNG or PDF file
         cityNotAvailable:
           summary: The `cityId` is unknown or the city is not active
           value:
@@ -179,6 +188,20 @@ Conflict:
             message: A menu item can have at most 10 images
             error:
               code: MENU_ITEM_IMAGE_LIMIT_REACHED
+        driverDocumentLimitReached:
+          summary: The driver already has 20 documents
+          value:
+            success: false
+            message: A driver can have at most 20 documents
+            error:
+              code: DRIVER_DOCUMENT_LIMIT_REACHED
+        driverDocumentVerified:
+          summary: A verified document is the proof behind the approval
+          value:
+            success: false
+            message: A verified document can't be deleted
+            error:
+              code: DRIVER_DOCUMENT_VERIFIED
         driverBusy:
           summary: The driver's working city can't change during a delivery
           value:
@@ -448,6 +471,13 @@ NotFound:
             message: Driver profile not found
             error:
               code: DRIVER_NOT_FOUND
+        driverDocumentNotFound:
+          summary: No document with this id belongs to the driver
+          value:
+            success: false
+            message: Driver document not found
+            error:
+              code: DRIVER_DOCUMENT_NOT_FOUND
         restaurantProfileNotFound:
           summary: No restaurant profile for the authenticated user
           value:

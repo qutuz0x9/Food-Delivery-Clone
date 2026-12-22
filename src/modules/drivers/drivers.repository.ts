@@ -128,6 +128,18 @@ export class DriversRepository {
     await tx.execute(lock);
   }
 
+  async findProfileImage(driverId: string, client: DbClient = this.db): Promise<string | null> {
+    const driver = await client.orm.public.Driver.where({ id: driverId }).select("profileImageUrl").first();
+    return driver?.profileImageUrl ?? null;
+  }
+
+  async updateProfileImage(driverId: string, imageKey: string, client: DbClient = this.db): Promise<void> {
+    await client.orm.public.Driver.where({ id: driverId }).updateAndCount({
+      profileImageUrl: imageKey,
+      updatedAt: nowTimestamp(),
+    });
+  }
+
   async findSummaryForAdmin(driverId: string, client: DbClient = this.db): Promise<AdminDriverRow | null> {
     const driver = await client.orm.public.Driver.where({ id: driverId })
       .where((d) => d.user.some((user) => user.deletedAt.isNull()))

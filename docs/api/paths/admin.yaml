@@ -1977,7 +1977,7 @@ adminDriver:
                   documents:
                     - id: 75488f9f-8635-539a-9d05-8e7c88db41e1
                       documentType: driver_license
-                      fileUrl: https://cdn.example.com/drivers/omar/license.jpg
+                      fileUrl: https://storage.example.com/food-delivery-private/drivers/e035c191-7d58-52be-9f78-c9a9351192dd/documents/a1.jpg?X-Amz-Expires=300&X-Amz-Signature=5f1d...
                       status: verified
                       expiryDate: "2027-08-30"
                       verifiedAt: "2024-01-12T11:00:00.000Z"
@@ -2078,7 +2078,7 @@ adminDriver:
                   documents:
                     - id: 75488f9f-8635-539a-9d05-8e7c88db41e1
                       documentType: driver_license
-                      fileUrl: https://cdn.example.com/drivers/omar/license.jpg
+                      fileUrl: https://storage.example.com/food-delivery-private/drivers/e035c191-7d58-52be-9f78-c9a9351192dd/documents/a1.jpg?X-Amz-Expires=300&X-Amz-Signature=5f1d...
                       status: verified
                       expiryDate: "2027-08-30"
                       verifiedAt: "2024-01-12T11:00:00.000Z"
@@ -2418,7 +2418,7 @@ adminDriverDocument:
                 document:
                   id: 75488f9f-8635-539a-9d05-8e7c88db41e1
                   documentType: driver_license
-                  fileUrl: https://cdn.example.com/drivers/omar/license.jpg
+                  fileUrl: https://storage.example.com/food-delivery-private/drivers/e035c191-7d58-52be-9f78-c9a9351192dd/documents/a1.jpg?X-Amz-Expires=300&X-Amz-Signature=5f1d...
                   status: verified
                   expiryDate: "2027-08-30"
                   verifiedAt: "2024-01-12T11:00:00.000Z"

@@ -118,3 +118,13 @@ describe("toAdminDriverSummary", () => {
     expect(result.totalDeliveries).toBe(0);
   });
 });
+
+describe("a stored picture key", () => {
+  it("becomes a full URL in the driver's profile", () => {
+    const withPicture = { ...driver, profileImageUrl: "drivers/driver-1/picture/a.png" } as unknown as DriverRow;
+
+    expect(toDriverProfileResponse(withPicture, user, city, null).profileImageUrl).toMatch(
+      /^https?:\/\/.+\/drivers\/driver-1\/picture\/a\.png$/,
+    );
+  });
+});
