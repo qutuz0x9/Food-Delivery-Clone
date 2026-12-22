@@ -1,11 +1,10 @@
 import { z } from "zod";
-import { DRIVER_DOCUMENT_TYPES, DRIVER_STATUSES } from "./drivers.types.js";
+import { todayUtcDate } from "../../common/timestamps.js";
+import { DOCUMENT_STATUSES, DRIVER_DOCUMENT_TYPES, DRIVER_STATUSES } from "./drivers.types.js";
 
 const E164_PHONE = /^\+[1-9]\d{7,14}$/;
 
 const CONTROL_OR_FORMAT_CHARACTER = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
-
-const todayIsoDate = (): string => new Date().toISOString().slice(0, 10);
 
 const personName = (label: string) =>
   z
@@ -32,7 +31,7 @@ export const updateDriverProfileSchema = z
       .optional(),
     dateOfBirth: z.iso
       .date("Date of birth must be a real date in YYYY-MM-DD format")
-      .refine((date) => date <= todayIsoDate(), "Date of birth can't be in the future")
+      .refine((date) => date <= todayUtcDate(), "Date of birth can't be in the future")
       .optional(),
     licenseNumber: z
       .string()
@@ -75,7 +74,7 @@ export const uploadDriverDocumentSchema = z.object({
   ),
   expiryDate: z.iso
     .date("Expiry date must be a real date in YYYY-MM-DD format")
-    .refine((date) => date >= todayIsoDate(), "The document has already expired")
+    .refine((date) => date >= todayUtcDate(), "The document has already expired")
     .optional(),
 });
 export type UploadDriverDocumentInput = z.infer<typeof uploadDriverDocumentSchema>;
@@ -84,3 +83,14 @@ export const driverDocumentParamsSchema = z.object({
   documentId: z.uuid("Document id must be a valid UUID"),
 });
 export type DriverDocumentParams = z.infer<typeof driverDocumentParamsSchema>;
+
+export const adminDriverDocumentParamsSchema = driverParamsSchema.extend(driverDocumentParamsSchema.shape);
+export type AdminDriverDocumentParams = z.infer<typeof adminDriverDocumentParamsSchema>;
+
+export const reviewDriverDocumentSchema = z.object({
+  status: z.enum(
+    [DOCUMENT_STATUSES.verified, DOCUMENT_STATUSES.rejected, DOCUMENT_STATUSES.expired],
+    "Status must be verified, rejected or expired",
+  ),
+});
+export type ReviewDriverDocumentInput = z.infer<typeof reviewDriverDocumentSchema>;

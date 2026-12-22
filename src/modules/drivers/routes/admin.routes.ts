@@ -1,7 +1,12 @@
 import { Router } from "express";
 import { validate } from "../../../middlewares/validate.js";
 import type { AdminDriversController } from "../controllers/admin.controller.js";
-import { driverParamsSchema, updateDriverStatusSchema } from "../drivers.validation.js";
+import {
+  adminDriverDocumentParamsSchema,
+  driverParamsSchema,
+  reviewDriverDocumentSchema,
+  updateDriverStatusSchema,
+} from "../drivers.validation.js";
 
 // Mounted at /admin/drivers behind authenticate and requireRole(Admin).
 export const buildAdminDriversRouter = (controller: AdminDriversController): Router => {
@@ -10,6 +15,11 @@ export const buildAdminDriversRouter = (controller: AdminDriversController): Rou
     "/:driverId/status",
     validate({ params: driverParamsSchema, body: updateDriverStatusSchema }),
     controller.updateStatus,
+  );
+  router.patch(
+    "/:driverId/documents/:documentId",
+    validate({ params: adminDriverDocumentParamsSchema, body: reviewDriverDocumentSchema }),
+    controller.reviewDocument,
   );
   return router;
 };

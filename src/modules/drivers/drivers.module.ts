@@ -42,6 +42,14 @@ export const driversRouter = buildDriverRouter(
   changePasswordLimiter,
 );
 
+const documentsService = new DriverDocumentsService(
+  db,
+  driversRepository,
+  new DriverDocumentsRepository(db),
+  privateFileStorage,
+  auditService,
+);
+
 const uploadPictureLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, limit: 10, keyOf: userIdOf });
 
 const uploadDocumentLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, limit: 20, keyOf: userIdOf });
@@ -49,10 +57,12 @@ const uploadDocumentLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, limi
 export const driverFilesRouter = buildDriverFilesRouter(
   new DriverFilesController(
     new DriverPictureService(db, driversRepository, publicFileStorage),
-    new DriverDocumentsService(db, driversRepository, new DriverDocumentsRepository(db), privateFileStorage),
+    documentsService,
   ),
   uploadPictureLimiter,
   uploadDocumentLimiter,
 );
 
-export const adminDriversRouter = buildAdminDriversRouter(new AdminDriversController(driversService));
+export const adminDriversRouter = buildAdminDriversRouter(
+  new AdminDriversController(driversService, documentsService),
+);

@@ -1509,7 +1509,7 @@ ReviewDriverDocumentRequest:
         - verified
         - rejected
         - expired
-      description: Review outcome. `verified` also records when it was verified.
+      description: Review outcome. `verified` sets `verifiedAt`, `rejected` clears it, and `expired` keeps it.
       example: verified
 
 ReviewDriverDocumentResponse:

@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { driverDocumentParamsSchema, uploadDriverDocumentSchema } from "../drivers.validation.js";
+import {
+  adminDriverDocumentParamsSchema,
+  driverDocumentParamsSchema,
+  reviewDriverDocumentSchema,
+  uploadDriverDocumentSchema,
+} from "../drivers.validation.js";
 
 const failedFields = (input: unknown): string[] => {
   const result = uploadDriverDocumentSchema.safeParse(input);
@@ -47,5 +52,23 @@ describe("uploadDriverDocumentSchema", () => {
 describe("driverDocumentParamsSchema", () => {
   it("refuses a documentId that is not a UUID", () => {
     expect(driverDocumentParamsSchema.safeParse({ documentId: "abc" }).success).toBe(false);
+  });
+});
+
+describe("adminDriverDocumentParamsSchema", () => {
+  it("refuses a driverId and a documentId that are not UUIDs", () => {
+    const result = adminDriverDocumentParamsSchema.safeParse({ driverId: "abc", documentId: "def" });
+
+    expect(result.error?.issues.map((issue) => issue.path.join("."))).toStrictEqual(["driverId", "documentId"]);
+  });
+});
+
+describe("reviewDriverDocumentSchema", () => {
+  it.each(["verified", "rejected", "expired"])("accepts the status %s", (status) => {
+    expect(reviewDriverDocumentSchema.parse({ status, verifiedAt: "2020-01-01" })).toStrictEqual({ status });
+  });
+
+  it.each(["submitted", "pending", "approved", "", undefined, null])("refuses the status %j", (status) => {
+    expect(reviewDriverDocumentSchema.safeParse({ status }).error?.issues[0]?.path).toStrictEqual(["status"]);
   });
 });

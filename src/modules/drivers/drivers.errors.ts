@@ -32,6 +32,18 @@ export class DriverDocumentVerifiedError extends ConflictError {
   }
 }
 
+export class DriverDocumentStatusUnchangedError extends ConflictError {
+  constructor() {
+    super("The document already has this status", "DRIVER_DOCUMENT_STATUS_UNCHANGED");
+  }
+}
+
+export class DriverDocumentExpiredError extends ConflictError {
+  constructor() {
+    super("A document past its expiry date can't be verified", "DRIVER_DOCUMENT_EXPIRED");
+  }
+}
+
 export class DriverDocumentLimitReachedError extends ConflictError {
   constructor() {
     super(`A driver can have at most ${MAX_DOCUMENTS_PER_DRIVER} documents`, "DRIVER_DOCUMENT_LIMIT_REACHED");

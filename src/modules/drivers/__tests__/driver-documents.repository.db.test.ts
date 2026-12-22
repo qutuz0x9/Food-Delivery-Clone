@@ -118,4 +118,30 @@ describe("DriverDocumentsRepository (database)", () => {
       expect(await repository.exists(ownerId, id, tx)).toBe(true);
     });
   });
+
+  it("locks and answers only the driver's own document", async () => {
+    await withRollback(async (tx) => {
+      const ownerId = await createDriver(tx);
+      const intruderId = await createDriver(tx);
+      const { id } = await repository.create(ownerId, { documentType: "passport" }, "a.pdf", tx);
+
+      expect(await repository.lockOwned(ownerId, id, tx)).toMatchObject({ id, driverId: ownerId, status: "submitted" });
+      expect(await repository.lockOwned(intruderId, id, tx)).toBeNull();
+    });
+  });
+
+  it("changes the status and verifiedAt of one document only", async () => {
+    await withRollback(async (tx) => {
+      const driverId = await createDriver(tx);
+      const sibling = await repository.create(driverId, { documentType: "other" }, "b.pdf", tx);
+      const reviewed = await repository.create(driverId, { documentType: "passport" }, "a.pdf", tx);
+
+      await repository.setStatus(reviewed.id, "verified", "2026-12-22 10:00:00" as TimestampString<6>, tx);
+
+      const rows = await repository.findByDriver(driverId, tx);
+      expect(rows.find(({ id }) => id === reviewed.id)?.status).toBe("verified");
+      expect(rows.find(({ id }) => id === reviewed.id)?.verifiedAt).toContain("2026-12-22 10:00:00");
+      expect(rows.find(({ id }) => id === sibling.id)).toMatchObject({ status: "submitted", verifiedAt: null });
+    });
+  });
 });
