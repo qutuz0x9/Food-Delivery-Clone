@@ -1,4 +1,6 @@
 import { toPagination, type Page } from "../../common/pagination.js";
+import { deleteUnusedFile } from "../../common/storage/delete-unused-file.js";
+import type { FileStorage } from "../../common/storage/file-storage.js";
 import type { DbClient, TransactionRunner } from "../../prisma/db.js";
 import type { RestaurantsService } from "../restaurants/index.js";
 import type { MenuCategoriesRepository } from "./menu-categories.repository.js";
@@ -33,17 +35,20 @@ export class MenuItemsService {
   private readonly itemsRepository: MenuItemsRepository;
   private readonly categoriesRepository: MenuCategoriesRepository;
   private readonly restaurantsService: Pick<RestaurantsService, "requireIdByUserId">;
+  private readonly publicFiles: FileStorage;
 
   constructor(
     db: TransactionRunner,
     itemsRepository: MenuItemsRepository,
     categoriesRepository: MenuCategoriesRepository,
     restaurantsService: Pick<RestaurantsService, "requireIdByUserId">,
+    publicFiles: FileStorage,
   ) {
     this.db = db;
     this.itemsRepository = itemsRepository;
     this.categoriesRepository = categoriesRepository;
     this.restaurantsService = restaurantsService;
+    this.publicFiles = publicFiles;
   }
 
   async list(userId: string, { page, limit, ...filters }: ListMenuItemsQuery): Promise<Page<MenuItemSummaryResponse>> {
@@ -78,11 +83,15 @@ export class MenuItemsService {
 
   async deleteOne(userId: string, itemId: string): Promise<void> {
     const restaurantId = await this.restaurantsService.requireIdByUserId(userId);
-    await this.db.transaction(async (tx) => {
+    const images = await this.db.transaction(async (tx) => {
       // The child deletes filter by item only, so ownership is proved first, in the same transaction.
-      if (!(await this.itemsRepository.findOwned(restaurantId, itemId, tx))) throw new MenuItemNotFoundError();
+      if (!(await this.itemsRepository.lockOwned(restaurantId, itemId, tx))) throw new MenuItemNotFoundError();
+      const itemImages = await this.itemsRepository.findImages([itemId], tx);
       await this.itemsRepository.deleteWithChildren(restaurantId, itemId, tx);
+      return itemImages;
     });
+    // After the commit: a rollback would bring the rows back, but not the files.
+    await Promise.all(images.map((image) => deleteUnusedFile(this.publicFiles, image.imageUrl)));
   }
 
   async setAvailability(

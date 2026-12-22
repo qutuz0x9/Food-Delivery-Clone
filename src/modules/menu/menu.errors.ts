@@ -45,6 +45,20 @@ export class MenuItemCategoryNotAvailableError extends ValidationError {
   }
 }
 
+export const MAX_IMAGES_PER_ITEM = 10;
+
+export class MenuItemImageNotFoundError extends NotFoundError {
+  constructor() {
+    super("Menu item image not found", "MENU_ITEM_IMAGE_NOT_FOUND");
+  }
+}
+
+export class MenuItemImageLimitReachedError extends ConflictError {
+  constructor() {
+    super(`A menu item can have at most ${MAX_IMAGES_PER_ITEM} images`, "MENU_ITEM_IMAGE_LIMIT_REACHED");
+  }
+}
+
 export class OptionGroupNotFoundError extends NotFoundError {
   constructor() {
     super("Option group not found", "OPTION_GROUP_NOT_FOUND");

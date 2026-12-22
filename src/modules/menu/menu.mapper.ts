@@ -1,9 +1,12 @@
+import { publicFileUrl, publicFileUrlOrNull } from "../../common/storage/public-file-url.js";
 import { parseUtcTimestamp } from "../../common/timestamps.js";
 import type {
   MenuCategoryResponse,
   MenuCategoryRow,
   MenuItemDetailResponse,
   MenuItemExtras,
+  MenuItemImageResponse,
+  MenuItemImageRow,
   MenuItemOptionGroupResponse,
   MenuItemOptionGroupRow,
   MenuItemOptionValueResponse,
@@ -46,6 +49,12 @@ export const toOptionGroupResponse = (
   values: values.filter((value) => value.optionGroupId === group.id).map((value) => toOptionValueResponse(value)),
 });
 
+export const toMenuItemImageResponse = (image: MenuItemImageRow): MenuItemImageResponse => ({
+  id: image.id,
+  imageUrl: publicFileUrl(image.imageUrl),
+  displayOrder: image.displayOrder,
+});
+
 export const toMenuItemSummary = (
   item: MenuItemRow,
   categoryName: string,
@@ -59,7 +68,7 @@ export const toMenuItemSummary = (
   isAvailable: item.isAvailable,
   isActive: item.isActive,
   preparationTime: item.preparationTime,
-  imageUrl,
+  imageUrl: publicFileUrlOrNull(imageUrl),
 });
 
 export const toMenuItemDetail = (
@@ -76,7 +85,7 @@ export const toMenuItemDetail = (
   isAvailable: item.isAvailable,
   isActive: item.isActive,
   preparationTime: item.preparationTime,
-  images: images.map((image) => ({ id: image.id, imageUrl: image.imageUrl, displayOrder: image.displayOrder })),
+  images: images.map((image) => toMenuItemImageResponse(image)),
   optionGroups: optionGroups.map((group) => toOptionGroupResponse(group, optionValues)),
   createdAt: toIsoString(item.createdAt),
   updatedAt: toIsoString(item.updatedAt),
@@ -93,7 +102,7 @@ export const toPublicMenuItemSummary = (
   basePrice: Number(item.basePrice),
   isAvailable: item.isAvailable,
   preparationTime: item.preparationTime,
-  imageUrl,
+  imageUrl: publicFileUrlOrNull(imageUrl),
   categoryId: item.categoryId,
   categoryName,
 });
@@ -118,7 +127,7 @@ export const toPublicMenuItemSearchResult = (
   basePrice: Number(item.basePrice),
   isAvailable: item.isAvailable,
   preparationTime: item.preparationTime,
-  imageUrl,
+  imageUrl: publicFileUrlOrNull(imageUrl),
   categoryId: item.categoryId,
   categoryName: item.categoryName,
   restaurantId: item.restaurantId,
@@ -139,6 +148,6 @@ export const toPublicMenuItemDetail = (
   categoryName: item.categoryName,
   restaurantId: item.restaurantId,
   restaurantName: item.restaurantName,
-  images: images.map((image) => image.imageUrl),
+  images: images.map((image) => publicFileUrl(image.imageUrl)),
   optionGroups: optionGroups.map((group) => toOptionGroupResponse(group, optionValues)),
 });

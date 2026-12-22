@@ -79,6 +79,7 @@ const setup = () => {
       {} as AuditService,
       {} as FileStorage,
     ),
+    {} as FileStorage,
   );
   return { service, itemsRepository };
 };

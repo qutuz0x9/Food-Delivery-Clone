@@ -495,6 +495,9 @@ restaurantMenuItem:
                   createdAt: "2023-11-12T09:00:00.000Z"
                   updatedAt: "2024-02-01T09:00:00.000Z"
 
+      "400":
+        $ref: "../responses/common.yaml#/ValidationError"
+
       "401":
         $ref: "../responses/common.yaml#/Unauthorized"
 
@@ -619,7 +622,8 @@ restaurantMenuItem:
       one transaction. An item that appears in any cart or order (directly or through its options)
       cannot be deleted: nothing is removed and the answer is `409 MENU_ITEM_IN_USE` (every foreign key
       into the item is `Restrict`). Take it off the menu with `isActive: false` instead. Past orders
-      stay intact because an ordered item is never deleted. An item of another restaurant answers
+      stay intact because an ordered item is never deleted. The files of the item's uploaded images
+      are deleted too. An item of another restaurant answers
       `404 MENU_ITEM_NOT_FOUND`.
 
     operationId: deleteMenuItem
@@ -638,6 +642,9 @@ restaurantMenuItem:
               success: true
               message: Menu item deleted successfully
               data: null
+
+      "400":
+        $ref: "../responses/common.yaml#/ValidationError"
 
       "401":
         $ref: "../responses/common.yaml#/Unauthorized"
@@ -748,7 +755,18 @@ restaurantMenuItemImages:
 
     description: |
       Uploads an image for the item. Images are shown in `displayOrder`; the first one is used as the
-      item's thumbnail.
+      item's thumbnail. Without `displayOrder` the image goes after the last
+      one, so its stored order can pass 1000.
+
+      Send exactly one file, in the field `image`, of at most 5 MB. The type is read from the file's
+      content, not from its name or the declared MIME type. A missing file, another type, a larger
+      file or a second file answers `400` on `image`, and nothing is stored. Other form fields are
+      ignored, up to 10 of at most 1 KB each.
+
+      An item can have at most 10 images; one more answers `409 MENU_ITEM_IMAGE_LIMIT_REACHED`. An
+      item of another restaurant answers `404 MENU_ITEM_NOT_FOUND`.
+
+      Each account has 60 attempts every 15 minutes, refused files included; the next one gets `429`.
 
     operationId: addMenuItemImage
 
@@ -767,13 +785,13 @@ restaurantMenuItemImages:
               image:
                 type: string
                 format: binary
-                description: Image file (JPEG or PNG).
+                description: Image file (JPEG or PNG, at most 5 MB).
 
               displayOrder:
                 type: integer
                 minimum: 0
-                default: 0
-                description: Position among the item's images.
+                maximum: 1000
+                description: Position among the item's images. Left out, the image goes last.
 
     responses:
       "201":
@@ -788,7 +806,7 @@ restaurantMenuItemImages:
               data:
                 image:
                   id: cbd7cd9e-8db7-5dd1-b283-71ba565d56b4
-                  imageUrl: https://cdn.example.com/menu/mixed-grill.jpg
+                  imageUrl: https://cdn.example.com/menu-items/31e9dc29-fd80-5f86-8c09-06b6ee1ef963/3c953a2b-dcaa-47fa-aa97-563e35eb955e.jpg
                   displayOrder: 0
 
       "400":
@@ -802,6 +820,12 @@ restaurantMenuItemImages:
 
       "404":
         $ref: "../responses/common.yaml#/NotFound"
+
+      "409":
+        $ref: "../responses/common.yaml#/Conflict"
+
+      "429":
+        $ref: "../responses/common.yaml#/TooManyRequests"
 
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"
@@ -831,7 +855,10 @@ restaurantMenuItemImage:
 
     summary: Remove an image from a menu item
 
-    description: Removes one image of the menu item.
+    description: |
+      Removes one image of the menu item and deletes its uploaded file. An item of another restaurant
+      answers `404 MENU_ITEM_NOT_FOUND`; an image that isn't this item's answers
+      `404 MENU_ITEM_IMAGE_NOT_FOUND`.
 
     operationId: deleteMenuItemImage
 
@@ -849,6 +876,9 @@ restaurantMenuItemImage:
               success: true
               message: Image removed successfully
               data: null
+
+      "400":
+        $ref: "../responses/common.yaml#/ValidationError"
 
       "401":
         $ref: "../responses/common.yaml#/Unauthorized"

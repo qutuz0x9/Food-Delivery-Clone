@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   toMenuCategoryResponse,
   toMenuItemDetail,
+  toMenuItemImageResponse,
   toMenuItemSummary,
   toOptionGroupResponse,
   toOptionValueResponse,
@@ -260,5 +261,23 @@ describe("toPublicMenuItemDetail", () => {
         },
       ],
     });
+  });
+});
+
+describe("a stored image key", () => {
+  const key = "menu-items/item-1/a.png";
+  const row = { id: "img-1", menuItemId: "item-1", imageUrl: key, displayOrder: 0 } as unknown as MenuItemImageRow;
+  const publicRow = { ...itemRow, categoryName: "Mains", restaurantName: "Nile Grill" } as unknown as PublicMenuItemRow;
+  const extras = { images: [row], optionGroups: [], optionValues: [] };
+
+  it.each([
+    ["toMenuItemImageResponse", () => toMenuItemImageResponse(row).imageUrl],
+    ["toMenuItemSummary", () => toMenuItemSummary(itemRow, "Mains", key).imageUrl],
+    ["toMenuItemDetail", () => toMenuItemDetail(itemRow, "Mains", extras).images[0]?.imageUrl],
+    ["toPublicMenuItemSummary", () => toPublicMenuItemSummary(itemRow, "Mains", key).imageUrl],
+    ["toPublicMenuItemSearchResult", () => toPublicMenuItemSearchResult(publicRow, key).imageUrl],
+    ["toPublicMenuItemDetail", () => toPublicMenuItemDetail(publicRow, extras).images[0]],
+  ])("becomes a full URL in %s", (_name, imageUrl) => {
+    expect(imageUrl()).toMatch(/^https?:\/\/.+\/menu-items\/item-1\/a\.png$/);
   });
 });

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { z } from "zod";
 import {
+  addMenuItemImageSchema,
   createMenuItemSchema,
   listMenuItemsQuerySchema,
   menuItemAvailabilitySchema,
+  menuItemImageParamsSchema,
   menuItemParamsSchema,
   updateMenuItemSchema,
 } from "../menu-items.validation.js";
@@ -163,5 +165,33 @@ describe("menuItemParamsSchema", () => {
     const result = menuItemParamsSchema.safeParse({ itemId: "abc" });
 
     expect(failedFields(result)).toEqual(["itemId"]);
+  });
+});
+
+describe("menuItemImageParamsSchema", () => {
+  it("refuses an itemId and an imageId that are not UUIDs", () => {
+    const result = menuItemImageParamsSchema.safeParse({ itemId: "abc", imageId: "def" });
+
+    expect(failedFields(result)).toEqual(["itemId", "imageId"]);
+  });
+});
+
+describe("addMenuItemImageSchema", () => {
+  it.each([
+    ["0", 0],
+    ["7", 7],
+    ["1000", 1000],
+  ])("turns the text %s into a number", (text, expected) => {
+    expect(addMenuItemImageSchema.parse({ displayOrder: text })).toStrictEqual({ displayOrder: expected });
+  });
+
+  it("keeps a missing displayOrder missing and drops unknown fields", () => {
+    expect(addMenuItemImageSchema.parse({ imageUrl: "https://example.com/a.png" })).toStrictEqual({});
+  });
+
+  it.each(["1001", "-1", "1.5", "", " ", "1e2", "first", "99999", ["1", "2"]])("refuses %j", (displayOrder) => {
+    const result = addMenuItemImageSchema.safeParse({ displayOrder });
+
+    expect(failedFields(result)).toEqual(["displayOrder"]);
   });
 });

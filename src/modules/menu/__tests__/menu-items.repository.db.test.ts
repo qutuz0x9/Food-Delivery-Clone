@@ -160,6 +160,40 @@ describe("MenuItemsRepository (database)", () => {
     });
   });
 
+  describe("createImage and deleteImage", () => {
+    it("saves the image on the item and deletes it only through its own item, answering its key", async () => {
+      await withRollback(async (tx) => {
+        const restaurantId = await createRestaurant(tx);
+        const categoryId = await createCategory(restaurantId, tx);
+        const item = await repository.create(restaurantId, newItem(categoryId), tx);
+        const otherItem = await repository.create(restaurantId, newItem(categoryId), tx);
+        const image = await repository.createImage(item.id, "menu-items/a.png", 4, tx);
+        const sibling = await repository.createImage(item.id, "menu-items/b.png", 5, tx);
+
+        const throughOther = await repository.deleteImage(otherItem.id, image.id, tx);
+        const deleted = await repository.deleteImage(item.id, image.id, tx);
+        const again = await repository.deleteImage(item.id, image.id, tx);
+
+        expect(image).toMatchObject({ menuItemId: item.id, imageUrl: "menu-items/a.png", displayOrder: 4 });
+        expect([throughOther, deleted, again]).toStrictEqual([null, "menu-items/a.png", null]);
+        expect((await repository.findImages([item.id], tx)).map(({ id }) => id)).toStrictEqual([sibling.id]);
+      });
+    });
+  });
+
+  describe("lockOwned", () => {
+    it("is true for the restaurant's own item and false for another restaurant's", async () => {
+      await withRollback(async (tx) => {
+        const restaurantId = await createRestaurant(tx);
+        const other = await createRestaurant(tx);
+        const item = await repository.create(restaurantId, newItem(await createCategory(restaurantId, tx)), tx);
+
+        expect(await repository.lockOwned(restaurantId, item.id, tx)).toBe(true);
+        expect(await repository.lockOwned(other, item.id, tx)).toBe(false);
+      });
+    });
+  });
+
   describe("updateOwned", () => {
     it("changes only the sent fields, stores the price as text and moves updatedAt", async () => {
       await withRollback(async (tx) => {

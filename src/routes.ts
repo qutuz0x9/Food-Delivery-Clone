@@ -7,6 +7,7 @@ import { adminCitiesRouter, citiesRouter } from "./modules/cities/cities.module.
 import { customersRouter } from "./modules/customers/customers.module.js";
 import {
   menuCategoriesRouter,
+  menuItemImagesRouter,
   menuItemsRouter,
   menuOptionsRouter,
   publicMenuItemsRouter,
@@ -41,6 +42,12 @@ apiRouter.use(
   authenticate,
   requireRole(ROLE_NAMES.restaurant),
   menuOptionsRouter,
+);
+apiRouter.use(
+  "/restaurants/me/menu-items/:itemId/images",
+  authenticate,
+  requireRole(ROLE_NAMES.restaurant),
+  menuItemImagesRouter,
 );
 apiRouter.use("/restaurants/me/menu-items", authenticate, requireRole(ROLE_NAMES.restaurant), menuItemsRouter);
 apiRouter.use("/restaurants/me/categories", authenticate, requireRole(ROLE_NAMES.restaurant), menuCategoriesRouter);
