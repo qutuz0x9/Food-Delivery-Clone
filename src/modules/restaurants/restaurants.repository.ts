@@ -3,7 +3,7 @@ import { and, or } from "@prisma/orm-postgres/orm-client";
 import { containsPattern, exactPattern } from "../../common/like-pattern.js";
 import { offsetOf, type PageRequest } from "../../common/pagination.js";
 import { nowTimestamp } from "../../common/timestamps.js";
-import { db as rootDb, type DbClient } from "../../prisma/db.js";
+import { db as rootDb, type DbClient, type Tx } from "../../prisma/db.js";
 import {
   BRANCH_AVAILABILITY_STATUSES,
   RESTAURANT_STATUSES,
@@ -97,6 +97,26 @@ export class RestaurantsRepository {
   async updateProfile(userId: string, changes: RestaurantProfileChanges, client: DbClient = this.db): Promise<void> {
     await client.orm.public.Restaurant.where({ userId }).updateAndCount({
       ...toChangedColumns(changes),
+      updatedAt: nowTimestamp(),
+    });
+  }
+
+  // Two logo uploads at once wait here, so each one reads the logo the other just saved and deletes the right file.
+  async lockById(restaurantId: string, tx: Tx): Promise<void> {
+    const lock = rootDb.raw.sql`SELECT id FROM public.restaurants WHERE id = ${restaurantId}::uuid FOR NO KEY UPDATE`
+      .affectedCount()
+      .build();
+    await tx.execute(lock);
+  }
+
+  async findLogo(restaurantId: string, client: DbClient = this.db): Promise<string | null> {
+    const restaurant = await client.orm.public.Restaurant.where({ id: restaurantId }).select("logoUrl").first();
+    return restaurant?.logoUrl ?? null;
+  }
+
+  async updateLogo(restaurantId: string, logoKey: string, client: DbClient = this.db): Promise<void> {
+    await client.orm.public.Restaurant.where({ id: restaurantId }).updateAndCount({
+      logoUrl: logoKey,
       updatedAt: nowTimestamp(),
     });
   }

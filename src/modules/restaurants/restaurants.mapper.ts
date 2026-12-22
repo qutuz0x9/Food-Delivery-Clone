@@ -1,3 +1,4 @@
+import { publicFileUrlOrNull } from "../../common/storage/public-file-url.js";
 import { parseUtcTimestamp } from "../../common/timestamps.js";
 import type {
   AdminRestaurantDetail,
@@ -68,7 +69,7 @@ export const toRestaurantProfileResponse = (
   description: restaurant.description,
   email: user.email,
   phoneNumber: user.phoneNumber,
-  logoUrl: restaurant.logoUrl,
+  logoUrl: publicFileUrlOrNull(restaurant.logoUrl),
   coverImageUrl: restaurant.coverImageUrl,
   status: restaurant.status,
   minimumOrderAmount: Number(restaurant.minimumOrderAmount ?? 0),
@@ -106,7 +107,7 @@ export const toAdminRestaurantDetail = (
 ): AdminRestaurantDetail => ({
   ...toAdminRestaurantSummary(restaurant, user, branches.length),
   description: restaurant.description,
-  logoUrl: restaurant.logoUrl,
+  logoUrl: publicFileUrlOrNull(restaurant.logoUrl),
   coverImageUrl: restaurant.coverImageUrl,
   minimumOrderAmount: Number(restaurant.minimumOrderAmount ?? 0),
   deliveryFee: Number(restaurant.deliveryFee ?? 0),
@@ -159,7 +160,7 @@ export const toPublicRestaurantSummary = (
   id: restaurant.id,
   name: restaurant.name,
   description: restaurant.description,
-  logoUrl: restaurant.logoUrl,
+  logoUrl: publicFileUrlOrNull(restaurant.logoUrl),
   coverImageUrl: restaurant.coverImageUrl,
   minimumOrderAmount: Number(restaurant.minimumOrderAmount ?? 0),
   deliveryFee: Number(restaurant.deliveryFee ?? 0),
@@ -179,7 +180,7 @@ export const toPublicRestaurantDetail = (
   id: restaurant.id,
   name: restaurant.name,
   description: restaurant.description,
-  logoUrl: restaurant.logoUrl,
+  logoUrl: publicFileUrlOrNull(restaurant.logoUrl),
   coverImageUrl: restaurant.coverImageUrl,
   minimumOrderAmount: Number(restaurant.minimumOrderAmount ?? 0),
   deliveryFee: Number(restaurant.deliveryFee ?? 0),

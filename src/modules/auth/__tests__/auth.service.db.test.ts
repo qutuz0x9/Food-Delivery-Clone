@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Varchar } from "@prisma/orm-postgres/target/codec-types";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { FileStorage } from "../../../common/storage/file-storage.js";
 import { PasswordHasher } from "../../../common/password-hasher.js";
 import { db } from "../../../prisma/db.js";
 import { assertTestDatabase } from "../../../test/assert-test-database.js";
@@ -75,7 +76,7 @@ const setup = () => {
       accountsService,
       {} as AuditService,
     ),
-    new RestaurantsService(db, restaurantsRepository, citiesService, accountsService, {} as AuditService),
+    new RestaurantsService(db, restaurantsRepository, citiesService, accountsService, {} as AuditService, {} as FileStorage),
     new AdminsService(db, new AdminsRepository(db), accountsService),
     new PasswordHasher(),
     new TokenService({ accessSecret: "test-access-secret-at-least-32-chars!!", accessTtlSeconds: 900, refreshTtlDays: 7 }),

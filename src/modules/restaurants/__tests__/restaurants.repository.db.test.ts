@@ -98,6 +98,22 @@ afterAll(async () => {
 });
 
 describe("RestaurantsRepository (database)", () => {
+  describe("findLogo and updateLogo", () => {
+    it("saves the key on this restaurant only, and sets updatedAt", async () => {
+      await withRollback(async (tx) => {
+        const mine = await repository.createRestaurant({ userId: await createUser(tx), name: "Mine" }, tx);
+        const other = await repository.createRestaurant({ userId: await createUser(tx), name: "Other" }, tx);
+
+        await repository.updateLogo(mine.id, "restaurants/mine/logo/a.png", tx);
+
+        const row = await tx.orm.public.Restaurant.where({ id: mine.id }).first();
+        expect(await repository.findLogo(mine.id, tx)).toBe("restaurants/mine/logo/a.png");
+        expect(row?.updatedAt).not.toBeNull();
+        expect(await repository.findLogo(other.id, tx)).toBeNull();
+      });
+    });
+  });
+
   describe("findPublicCuisineNames", () => {
     it("returns each name once, sorted, even when several restaurants share it", async () => {
       await withRollback(async (tx) => {

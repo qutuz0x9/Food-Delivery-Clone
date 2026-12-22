@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { UploadedImage } from "../../../middlewares/upload-image.js";
 import type { DbClient, TransactionRunner, Tx } from "../../../prisma/db.js";
 import { EmailAlreadyExistsError, InvalidCurrentPasswordError } from "../../auth/auth.errors.js";
 import type { AuditActor, AuditEntry, AuditService } from "../../audit/index.js";
@@ -94,6 +95,10 @@ const newBranch: NewBranch = {
   longitude: 31.2394,
 };
 
+const OLD_LOGO = "restaurants/restaurant-1/logo/old.png";
+
+const image: UploadedImage = { body: Buffer.from("image bytes"), contentType: "image/jpeg", extension: "jpg" };
+
 const setup = () => {
   const tx = { label: "transaction client" } as unknown as Tx;
   const db = {
@@ -149,6 +154,9 @@ const setup = () => {
     updateProfile: vi.fn(
       async (_userId: string, _changes: RestaurantProfileChanges, _client?: DbClient): Promise<void> => undefined,
     ),
+    lockById: vi.fn(async (_restaurantId: string, _tx: Tx): Promise<void> => undefined),
+    findLogo: vi.fn(async (_restaurantId: string, _client?: DbClient): Promise<string | null> => OLD_LOGO),
+    updateLogo: vi.fn(async (_restaurantId: string, _logoKey: string, _client?: DbClient): Promise<void> => undefined),
     findForAdmin: vi.fn(
       async (
         _filters: AdminRestaurantFilters,
@@ -176,17 +184,120 @@ const setup = () => {
       async (_userId: string, _changes: UserContactChanges, _client?: DbClient): Promise<void> => undefined,
     ),
   };
+  const files = {
+    put: vi.fn(async (_key: string, _body: Buffer, _contentType: string): Promise<void> => undefined),
+    delete: vi.fn(async (_key: string): Promise<void> => undefined),
+  };
   const service = new RestaurantsService(
     db as unknown as TransactionRunner,
     repository as unknown as RestaurantsRepository,
     cities as unknown as CitiesService,
     accounts as unknown as AccountsService,
     audit as unknown as AuditService,
+    files,
   );
-  return { service, tx, db, repository, cities, accounts, audit };
+  return { service, tx, db, repository, cities, accounts, audit, files };
 };
 
 describe("RestaurantsService", () => {
+  describe("replaceLogo", () => {
+    it("stores the file, saves its key, then deletes the old file, and answers the full URL", async () => {
+      const { service, tx, repository, files } = setup();
+
+      const logoUrl = await service.replaceLogo("user-1", image);
+
+      const newKey = files.put.mock.calls[0]?.[0] ?? "";
+      expect(newKey).toMatch(/^restaurants\/restaurant-1\/logo\/[0-9a-f-]{36}\.jpg$/);
+      expect(files.put).toHaveBeenCalledExactlyOnceWith(newKey, image.body, "image/jpeg");
+      expect(repository.lockById).toHaveBeenCalledExactlyOnceWith("restaurant-1", tx);
+      expect(repository.findLogo).toHaveBeenCalledExactlyOnceWith("restaurant-1", tx);
+      expect(repository.updateLogo).toHaveBeenCalledExactlyOnceWith("restaurant-1", newKey, tx);
+      expect(files.delete).toHaveBeenCalledExactlyOnceWith(OLD_LOGO);
+      expect(logoUrl).toMatch(/^https?:\/\//);
+      expect(logoUrl.endsWith(`/${newKey}`)).toBe(true);
+    });
+
+    it("runs the steps in the safe order, with no file work inside the transaction", async () => {
+      const { service, db, repository, files } = setup();
+      const steps: string[] = [];
+      files.put.mockImplementation(async () => void steps.push("store new file"));
+      files.delete.mockImplementation(async () => void steps.push("delete old file"));
+      repository.lockById.mockImplementation(async () => void steps.push("lock"));
+      repository.findLogo.mockImplementation(async () => {
+        steps.push("read old key");
+        return OLD_LOGO;
+      });
+      repository.updateLogo.mockImplementation(async () => void steps.push("save new key"));
+      db.transaction.mockImplementation(async (callback) => {
+        steps.push("begin");
+        const result = await callback({} as Tx);
+        steps.push("commit");
+        return result;
+      });
+
+      await service.replaceLogo("user-1", image);
+
+      expect(steps).toStrictEqual([
+        "store new file", "begin", "lock", "read old key", "save new key", "commit", "delete old file",
+      ]);
+    });
+
+    it("throws RestaurantNotFoundError and stores nothing when the caller has no restaurant", async () => {
+      const { service, repository, files } = setup();
+      repository.findByUserId.mockResolvedValueOnce(null);
+
+      await expect(service.replaceLogo("user-1", image)).rejects.toThrow(RestaurantNotFoundError);
+
+      expect(files.put).not.toHaveBeenCalled();
+    });
+
+    it("never touches the row or the old file when storing the new file fails", async () => {
+      const { service, db, files } = setup();
+      files.put.mockRejectedValueOnce(new Error("storage down"));
+
+      await expect(service.replaceLogo("user-1", image)).rejects.toThrow("storage down");
+
+      expect(db.transaction).not.toHaveBeenCalled();
+      expect(files.delete).not.toHaveBeenCalled();
+    });
+
+    it("deletes the new file and keeps the old one when saving the key fails", async () => {
+      const { service, repository, files } = setup();
+      repository.updateLogo.mockRejectedValueOnce(new Error("database down"));
+
+      await expect(service.replaceLogo("user-1", image)).rejects.toThrow("database down");
+
+      expect(files.delete).toHaveBeenCalledExactlyOnceWith(files.put.mock.calls[0]?.[0]);
+    });
+
+    it("reports the database error, not the cleanup error, when both fail", async () => {
+      const { service, repository, files } = setup();
+      repository.updateLogo.mockRejectedValueOnce(new Error("database down"));
+      files.delete.mockRejectedValueOnce(new Error("storage down"));
+
+      await expect(service.replaceLogo("user-1", image)).rejects.toThrow("database down");
+    });
+
+    it("still answers the new URL when the old file can't be deleted", async () => {
+      const { service, files } = setup();
+      files.delete.mockRejectedValueOnce(new Error("storage down"));
+
+      await expect(service.replaceLogo("user-1", image)).resolves.toContain("restaurants/restaurant-1/logo/");
+    });
+
+    it.each([
+      ["the restaurant had no logo", null],
+      ["the old logo is a full URL outside our storage", "https://images.example.com/logo.png"],
+    ])("deletes nothing when %s", async (_name, oldLogo) => {
+      const { service, repository, files } = setup();
+      repository.findLogo.mockResolvedValueOnce(oldLogo);
+
+      await service.replaceLogo("user-1", image);
+
+      expect(files.delete).not.toHaveBeenCalled();
+    });
+  });
+
   describe("listPublicCuisines", () => {
     it("returns the names in the repository's order", async () => {
       const { service, repository } = setup();

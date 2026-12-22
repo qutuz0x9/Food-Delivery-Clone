@@ -17,6 +17,19 @@ services:
       - ./src:/app/src
       - ./docs/api:/app/docs/api
 
+  # S3-compatible storage for uploaded files. Staging and prod use a hosted S3 service through the same STORAGE_* values.
+  storage:
+    image: chrislusf/seaweedfs:4.59
+    environment:
+      AWS_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET_KEY}
+      # Created on startup. Run `npm run storage:setup` once to let the public read its files.
+      S3_BUCKET: ${STORAGE_BUCKET}
+    ports:
+      - "127.0.0.1:${STORAGE_HOST_PORT}:8333"
+    volumes:
+      - storage-data:/data
+
   pgadmin:
     image: dpage/pgadmin4:latest
     environment:
@@ -31,4 +44,5 @@ services:
         condition: service_healthy
 
 volumes:
+  storage-data:
   pgadmin-data:

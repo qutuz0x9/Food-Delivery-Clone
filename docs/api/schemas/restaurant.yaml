@@ -958,7 +958,7 @@ UploadRestaurantLogoResponse:
           type: string
           format: uri
           description: URL of the newly uploaded logo.
-          example: https://cdn.example.com/restaurants/nile-grill/logo.jpg
+          example: https://cdn.example.com/restaurants/72bb5f53-93ec-4ff5-86fb-c998810de957/logo/3c953a2b-dcaa-47fa-aa97-563e35eb955e.jpg
 
 RestaurantOperatingHour:
   type: object

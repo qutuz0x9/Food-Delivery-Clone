@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createAuthenticate } from "../../../middlewares/authenticate.js";
 import { errorHandler } from "../../../middlewares/error-handler.js";
 import { createRateLimiter } from "../../../middlewares/rate-limit.js";
+import type { UploadedImage } from "../../../middlewares/upload-image.js";
 import { requireRole } from "../../../middlewares/require-role.js";
 import type { AccountsService, PasswordChange } from "../../auth/accounts.service.js";
 import {
@@ -21,6 +22,7 @@ import { buildRestaurantRouter } from "../routes/restaurant.routes.js";
 
 const USER_ID = "6f1c2a9e-4b7d-4c1a-9e2f-3a5b7c9d1e2f";
 const BASE = "/restaurants/me";
+const LOGO_URL = "https://files.example.com/restaurants/restaurant-1/logo/new.png";
 
 const restaurant: RestaurantProfileResponse = {
   id: "restaurant-1",
@@ -47,10 +49,12 @@ const setup = ({
   caller = { userId: USER_ID, role: ROLE_NAMES.restaurant },
   updateProfileLimiter = passThrough,
   changePasswordLimiter = passThrough,
+  uploadLogoLimiter = passThrough,
 }: {
   caller?: AuthContext;
   updateProfileLimiter?: RequestHandler;
   changePasswordLimiter?: RequestHandler;
+  uploadLogoLimiter?: RequestHandler;
 } = {}) => {
   const authenticate = vi.fn(async (_accessToken: string): Promise<AuthContext> => caller);
   const getProfile = vi.fn(async (_userId: string): Promise<RestaurantProfileResponse> => restaurant);
@@ -58,8 +62,9 @@ const setup = ({
     async (_userId: string, _input: UpdateRestaurantProfileInput): Promise<RestaurantProfileResponse> => restaurant,
   );
   const changePassword = vi.fn(async (_userId: string, _change: PasswordChange): Promise<void> => undefined);
+  const replaceLogo = vi.fn(async (_userId: string, _image: UploadedImage): Promise<string> => LOGO_URL);
   const controller = new RestaurantProfileController(
-    { getProfile, updateProfile } as unknown as RestaurantsService,
+    { getProfile, updateProfile, replaceLogo } as unknown as RestaurantsService,
     { changePassword } as unknown as AccountsService,
     { secure: false, path: "/api/v1/restaurants/auth" },
   );
@@ -69,10 +74,10 @@ const setup = ({
     BASE,
     createAuthenticate({ authenticate }),
     requireRole(ROLE_NAMES.restaurant),
-    buildRestaurantRouter(controller, updateProfileLimiter, changePasswordLimiter),
+    buildRestaurantRouter(controller, updateProfileLimiter, changePasswordLimiter, uploadLogoLimiter),
   );
   app.use(errorHandler);
-  return { app, getProfile, updateProfile, changePassword };
+  return { app, getProfile, updateProfile, changePassword, replaceLogo };
 };
 
 const asDriver = { userId: USER_ID, role: ROLE_NAMES.driver };
@@ -287,5 +292,100 @@ describe("POST /restaurants/me/change-password", () => {
 
     expect(res.status).toBe(429);
     expect(changePassword).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("POST /restaurants/me/logo", () => {
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+  const upload = (app: express.Express, file = png) =>
+    request(app).post(`${BASE}/logo`).set("Authorization", "Bearer access-token").attach("logo", file, "logo.png");
+
+  it("answers 200 with the new URL and passes the caller's id and image", async () => {
+    const { app, replaceLogo } = setup();
+
+    const res = await upload(app);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toStrictEqual({
+      success: true,
+      message: "Restaurant logo updated successfully",
+      data: { logoUrl: LOGO_URL },
+    });
+    expect(replaceLogo).toHaveBeenCalledExactlyOnceWith(USER_ID, {
+      body: png,
+      contentType: "image/png",
+      extension: "png",
+    });
+  });
+
+  it("answers 401 without a token and stores nothing", async () => {
+    const { app, replaceLogo } = setup();
+
+    const res = await request(app).post(`${BASE}/logo`).attach("logo", png, "logo.png");
+
+    expect(res.status).toBe(401);
+    expect(replaceLogo).not.toHaveBeenCalled();
+  });
+
+  it("answers 403 for a driver and stores nothing", async () => {
+    const { app, replaceLogo } = setup({ caller: asDriver });
+
+    const res = await upload(app);
+
+    expect(res.status).toBe(403);
+    expect(replaceLogo).not.toHaveBeenCalled();
+  });
+
+  it("answers 400 on logo for a file that isn't an image and stores nothing", async () => {
+    const { app, replaceLogo } = setup();
+
+    const res = await upload(app, Buffer.from("not an image"));
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
+    expect(Object.keys(res.body.error.fields)).toEqual(["logo"]);
+    expect(replaceLogo).not.toHaveBeenCalled();
+  });
+
+  it("accepts a 2 MB logo and answers 400 for one byte more", async () => {
+    const { app, replaceLogo } = setup();
+    const atLimit = Buffer.concat([png, Buffer.alloc(2 * 1024 * 1024 - png.length)]);
+
+    const accepted = await upload(app, atLimit);
+    const refused = await upload(app, Buffer.concat([atLimit, Buffer.alloc(1)]));
+
+    expect(accepted.status).toBe(200);
+    expect(refused.status).toBe(400);
+    expect(replaceLogo).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers 404 when the caller has no restaurant profile", async () => {
+    const { app, replaceLogo } = setup();
+    replaceLogo.mockRejectedValueOnce(new RestaurantNotFoundError());
+
+    const res = await upload(app);
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe("RESTAURANT_NOT_FOUND");
+  });
+
+  it("answers 500 without the storage's own message when the storage is down", async () => {
+    const { app, replaceLogo } = setup();
+    replaceLogo.mockRejectedValueOnce(new Error("connect ECONNREFUSED storage:8333"));
+
+    const res = await upload(app);
+
+    expect(res.status).toBe(500);
+    expect(JSON.stringify(res.body)).not.toContain("storage:8333");
+  });
+
+  it("answers 429 once the caller is over the upload limit", async () => {
+    const { app, replaceLogo } = setup({ uploadLogoLimiter: createRateLimiter({ windowMs: 60_000, limit: 1 }) });
+
+    await upload(app);
+    const res = await upload(app);
+
+    expect(res.status).toBe(429);
+    expect(replaceLogo).toHaveBeenCalledTimes(1);
   });
 });
