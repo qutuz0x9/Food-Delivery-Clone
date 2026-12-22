@@ -37,6 +37,14 @@ export class RestaurantProfileController {
     res.status(200).json({ success: true, message: "Restaurant profile updated successfully", data: { restaurant } });
   };
 
+  uploadLogo = async (req: Request, res: Response): Promise<void> => {
+    if (!req.auth) throw new Error("uploadLogo ran without authenticate before it");
+    if (!req.image) throw new Error("uploadLogo ran without uploadImage before it");
+    const logoUrl = await this.restaurantsService.replaceLogo(req.auth.userId, req.image);
+
+    res.status(200).json({ success: true, message: "Restaurant logo updated successfully", data: { logoUrl } });
+  };
+
   changePassword = async (
     req: Request<Record<string, string>, unknown, ChangePasswordInput>,
     res: Response,

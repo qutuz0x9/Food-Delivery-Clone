@@ -1,4 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { toPagination, type Page } from "../../common/pagination.js";
+import type { FileStorage } from "../../common/storage/file-storage.js";
+import { isExternalUrl, publicFileUrl } from "../../common/storage/public-file-url.js";
+import { logger } from "../../config/logger.js";
+import type { UploadedImage } from "../../middlewares/upload-image.js";
 import type { DbClient, TransactionRunner } from "../../prisma/db.js";
 import type { AuditActor, AuditService } from "../audit/index.js";
 import type { AccountsService, UserContactChanges } from "../auth/index.js";
@@ -70,6 +75,7 @@ export class RestaurantsService {
   private readonly citiesService: CitiesService;
   private readonly accountsService: AccountsService;
   private readonly auditService: AuditService;
+  private readonly publicFiles: FileStorage;
 
   constructor(
     db: TransactionRunner,
@@ -77,12 +83,14 @@ export class RestaurantsService {
     citiesService: CitiesService,
     accountsService: AccountsService,
     auditService: AuditService,
+    publicFiles: FileStorage,
   ) {
     this.db = db;
     this.restaurantsRepository = restaurantsRepository;
     this.citiesService = citiesService;
     this.accountsService = accountsService;
     this.auditService = auditService;
+    this.publicFiles = publicFiles;
   }
 
   async listPublicCuisines(): Promise<string[]> {
@@ -180,6 +188,40 @@ export class RestaurantsService {
       if (!updated) throw new RestaurantNotFoundError();
       return updated;
     });
+  }
+
+  // A rollback can't undo an upload, so the file is stored before the row points at it and the old file goes last.
+  async replaceLogo(userId: string, image: UploadedImage): Promise<string> {
+    const restaurantId = await this.requireIdByUserId(userId);
+    const newLogo = `restaurants/${restaurantId}/logo/${randomUUID()}.${image.extension}`;
+    await this.publicFiles.put(newLogo, image.body, image.contentType);
+
+    const oldLogo = await this.saveLogo(restaurantId, newLogo);
+    if (oldLogo !== null && !isExternalUrl(oldLogo)) await this.deleteUnusedFile(oldLogo);
+    return publicFileUrl(newLogo);
+  }
+
+  private async saveLogo(restaurantId: string, newLogo: string): Promise<string | null> {
+    try {
+      return await this.db.transaction(async (tx) => {
+        await this.restaurantsRepository.lockById(restaurantId, tx);
+        const oldLogo = await this.restaurantsRepository.findLogo(restaurantId, tx);
+        await this.restaurantsRepository.updateLogo(restaurantId, newLogo, tx);
+        return oldLogo;
+      });
+    } catch (error) {
+      await this.deleteUnusedFile(newLogo);
+      throw error;
+    }
+  }
+
+  // An unused file only wastes space, so failing to delete one never fails the request.
+  private async deleteUnusedFile(key: string): Promise<void> {
+    try {
+      await this.publicFiles.delete(key);
+    } catch (error) {
+      logger.warn({ err: error, key }, "unused file could not be deleted");
+    }
   }
 
   async listForAdmin(query: AdminRestaurantListQuery): Promise<Page<AdminRestaurantSummary>> {

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Varchar } from "@prisma/orm-postgres/target/codec-types";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import type { FileStorage } from "../../../common/storage/file-storage.js";
 import { db } from "../../../prisma/db.js";
 import { assertTestDatabase } from "../../../test/assert-test-database.js";
 import { keepTestData } from "../../../test/keep-test-data.js";
@@ -70,7 +71,14 @@ const setup = () => {
     db,
     itemsRepository,
     new MenuCategoriesRepository(db),
-    new RestaurantsService(db, new RestaurantsRepository(db), {} as CitiesService, {} as AccountsService, {} as AuditService),
+    new RestaurantsService(
+      db,
+      new RestaurantsRepository(db),
+      {} as CitiesService,
+      {} as AccountsService,
+      {} as AuditService,
+      {} as FileStorage,
+    ),
   );
   return { service, itemsRepository };
 };

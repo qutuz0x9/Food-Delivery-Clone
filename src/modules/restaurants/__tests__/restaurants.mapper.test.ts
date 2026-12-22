@@ -359,3 +359,16 @@ describe("public restaurant mappers", () => {
     });
   });
 });
+
+describe("logoUrl", () => {
+  const withLogo = { ...restaurantRow, logoUrl: "restaurants/restaurant-1/logo/a.png" } as RestaurantRow;
+
+  it.each([
+    ["toRestaurantProfileResponse", () => toRestaurantProfileResponse(withLogo, owner, [])],
+    ["toAdminRestaurantDetail", () => toAdminRestaurantDetail(withLogo, owner, [])],
+    ["toPublicRestaurantSummary", () => toPublicRestaurantSummary(withLogo, [], [])],
+    ["toPublicRestaurantDetail", () => toPublicRestaurantDetail(withLogo, [], [], [])],
+  ])("%s answers a full URL for a stored key", (_name, map) => {
+    expect(map().logoUrl).toMatch(/^https?:\/\/.+\/restaurants\/restaurant-1\/logo\/a\.png$/);
+  });
+});

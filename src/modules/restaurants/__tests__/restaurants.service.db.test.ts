@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { TimestampString, Varchar } from "@prisma/orm-postgres/target/codec-types";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { PasswordHasher } from "../../../common/password-hasher.js";
+import type { FileStorage } from "../../../common/storage/file-storage.js";
 import { db } from "../../../prisma/db.js";
 import { assertTestDatabase } from "../../../test/assert-test-database.js";
 import { keepTestData } from "../../../test/keep-test-data.js";
@@ -61,7 +62,20 @@ const createRestaurant = async (): Promise<{ userId: string; phoneNumber: string
   return { userId: user.id, phoneNumber: user.phoneNumber, refreshTokenId };
 };
 
+class MemoryStorage implements FileStorage {
+  readonly keys = new Set<string>();
+
+  async put(key: string): Promise<void> {
+    this.keys.add(key);
+  }
+
+  async delete(key: string): Promise<void> {
+    this.keys.delete(key);
+  }
+}
+
 const setup = () => {
+  const files = new MemoryStorage();
   const restaurantsRepository = new RestaurantsRepository(db);
   const accountsService = new AccountsService(db, new AuthRepository(db), hasher);
   const auditRepository = new AuditRepository(db);
@@ -71,8 +85,9 @@ const setup = () => {
     new CitiesService(db, new CitiesRepository(db), {} as AuditService),
     accountsService,
     new AuditService(auditRepository, accountsService),
+    files,
   );
-  return { service, restaurantsRepository, auditRepository };
+  return { files, service, restaurantsRepository, auditRepository };
 };
 
 beforeAll(async () => {
@@ -104,6 +119,39 @@ afterAll(async () => {
 });
 
 describe("RestaurantsService (database)", () => {
+  describe("replaceLogo", () => {
+    const image = { body: Buffer.from("image bytes"), contentType: "image/png", extension: "png" };
+    const logoOf = async (userId: string) => (await db.orm.public.Restaurant.where({ userId }).first())?.logoUrl;
+
+    it("keeps the old key and the old file when the row write fails", async () => {
+      const { files, service, restaurantsRepository } = setup();
+      const { userId } = await createRestaurant();
+      await service.replaceLogo(userId, image);
+      const before = await logoOf(userId);
+      const updateLogo = restaurantsRepository.updateLogo.bind(restaurantsRepository);
+      vi.spyOn(restaurantsRepository, "updateLogo").mockImplementationOnce(async (id, key, client) => {
+        await updateLogo(id, key, client);
+        throw new Error("connection lost");
+      });
+
+      await expect(service.replaceLogo(userId, image)).rejects.toThrow("connection lost");
+
+      expect(await logoOf(userId)).toBe(before);
+      expect([...files.keys]).toStrictEqual([before]);
+    });
+
+    it("leaves only the file the row points at when several uploads run at once", async () => {
+      const { files, service } = setup();
+      const { userId } = await createRestaurant();
+      await service.replaceLogo(userId, image);
+
+      const results = await Promise.allSettled(Array.from({ length: 5 }, () => service.replaceLogo(userId, image)));
+
+      expect(results.map((result) => result.status)).toStrictEqual(Array(5).fill("fulfilled"));
+      expect([...files.keys]).toStrictEqual([await logoOf(userId)]);
+    });
+  });
+
   describe("updateProfile", () => {
     it("changes the phone and the profile together, clears phoneVerifiedAt and revokes every session", async () => {
       const { service } = setup();

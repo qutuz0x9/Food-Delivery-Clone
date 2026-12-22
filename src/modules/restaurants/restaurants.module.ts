@@ -1,4 +1,5 @@
 import type { Request } from "express";
+import { publicFileStorage } from "../../common/storage/public-file-storage.js";
 import { createRateLimiter } from "../../middlewares/rate-limit.js";
 import { db } from "../../prisma/db.js";
 import { accountsService, restaurantRefreshCookie } from "../auth/accounts.module.js";
@@ -34,6 +35,7 @@ export const restaurantsService = new RestaurantsService(
   citiesService,
   accountsService,
   auditService,
+  publicFileStorage,
 );
 
 const publicRestaurantsController = new PublicRestaurantsController(restaurantsService);
@@ -49,10 +51,14 @@ const updateProfileLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, limit
 // Each wrong guess costs a password hash, so the limit is low and per account.
 const changePasswordLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, limit: 5, keyOf: userIdOf });
 
+// Each upload holds a whole file in memory.
+const uploadLogoLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, limit: 10, keyOf: userIdOf });
+
 export const restaurantRouter = buildRestaurantRouter(
   new RestaurantProfileController(restaurantsService, accountsService, restaurantRefreshCookie),
   updateProfileLimiter,
   changePasswordLimiter,
+  uploadLogoLimiter,
 );
 
 export const adminRestaurantsRouter = buildAdminRestaurantsRouter(new AdminRestaurantsController(restaurantsService));

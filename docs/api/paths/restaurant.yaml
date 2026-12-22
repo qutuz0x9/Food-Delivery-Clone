@@ -1068,7 +1068,18 @@ uploadRestaurantLogo:
     summary: Upload or update restaurant logo
     description: |
       Uploads a new logo image for the currently authenticated
-      restaurant, replacing any existing logo.
+      restaurant, replacing any existing logo. The old logo's URL stops working.
+
+      The restaurant is taken from the access token, never from the request. A
+      `pending` or `rejected` restaurant can upload a logo too.
+
+      Send exactly one file, in the field `logo`, of at most 2 MB. The type is read from the
+      file's content, not from its name or the declared MIME type. A missing file, another
+      type, a larger file or a second file answers `400` on `logo`, and nothing is stored.
+      Other form fields are ignored, up to 10 of at most 1 KB each.
+
+      Each account has 10 attempts every 15 minutes, refused files included; the next one
+      gets `429`.
 
     operationId: uploadRestaurantLogo
 
@@ -1087,7 +1098,7 @@ uploadRestaurantLogo:
               logo:
                 type: string
                 format: binary
-                description: Logo image file (JPEG or PNG).
+                description: Logo image file (JPEG or PNG, at most 2 MB).
 
     responses:
       "200":
@@ -1100,7 +1111,7 @@ uploadRestaurantLogo:
               success: true
               message: Restaurant logo updated successfully
               data:
-                logoUrl: https://cdn.example.com/restaurants/nile-grill/logo.jpg
+                logoUrl: https://cdn.example.com/restaurants/72bb5f53-93ec-4ff5-86fb-c998810de957/logo/3c953a2b-dcaa-47fa-aa97-563e35eb955e.jpg
 
       "400":
         $ref: "../responses/common.yaml#/ValidationError"
@@ -1110,6 +1121,12 @@ uploadRestaurantLogo:
 
       "403":
         $ref: "../responses/common.yaml#/Forbidden"
+
+      "404":
+        $ref: "../responses/common.yaml#/NotFound"
+
+      "429":
+        $ref: "../responses/common.yaml#/TooManyRequests"
 
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"

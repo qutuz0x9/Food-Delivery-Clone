@@ -36,6 +36,15 @@ ValidationError:
               code: VALIDATION_ERROR
               fields:
                 addressId: Address id must be a valid UUID
+        invalidImage:
+          summary: The uploaded file is missing, too large, or not a JPEG or PNG
+          value:
+            success: false
+            message: Validation failed
+            error:
+              code: VALIDATION_ERROR
+              fields:
+                logo: The image must be a JPEG or PNG file
         cityNotAvailable:
           summary: The `cityId` is unknown or the city is not active
           value:
