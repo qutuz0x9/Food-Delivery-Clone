@@ -3,7 +3,7 @@ import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
 import type { Page } from "../../../common/pagination.js";
 import { errorHandler } from "../../../middlewares/error-handler.js";
-import { RestaurantNotFoundError } from "../../restaurants/index.js";
+import { RestaurantNotFoundError } from "../../restaurants/restaurants.errors.js";
 import { PublicMenuController } from "../controllers/public.controller.js";
 import { MenuItemNotFoundError } from "../menu.errors.js";
 import type {

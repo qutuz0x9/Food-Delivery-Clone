@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { RestaurantNotFoundError } from "../../restaurants/index.js";
+import { RestaurantNotFoundError } from "../../restaurants/restaurants.errors.js";
 import type { MenuItemsRepository } from "../menu-items.repository.js";
 import { MenuItemNotFoundError } from "../menu.errors.js";
 import type {
