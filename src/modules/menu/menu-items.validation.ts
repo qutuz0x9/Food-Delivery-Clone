@@ -30,6 +30,24 @@ export const menuItemParamsSchema = z.object({
 });
 export type MenuItemParams = z.infer<typeof menuItemParamsSchema>;
 
+export const menuItemImageParamsSchema = menuItemParamsSchema.extend({
+  imageId: z.uuid("Image id must be a valid UUID"),
+});
+export type MenuItemImageParams = z.infer<typeof menuItemImageParamsSchema>;
+
+const DISPLAY_ORDER_MESSAGE = "displayOrder must be a whole number from 0 to 1000";
+
+export const addMenuItemImageSchema = z.object({
+  // A multipart field is always text, and z.coerce would read an empty one as 0.
+  displayOrder: z
+    .string(DISPLAY_ORDER_MESSAGE)
+    .regex(/^\d{1,4}$/, DISPLAY_ORDER_MESSAGE)
+    .transform(Number)
+    .refine((value) => value <= 1000, DISPLAY_ORDER_MESSAGE)
+    .optional(),
+});
+export type AddMenuItemImageInput = z.infer<typeof addMenuItemImageSchema>;
+
 export const listMenuItemsQuerySchema = paginationQuerySchema.extend({
   categoryId: z.uuid("Category id must be a valid UUID").optional(),
   search: z.string("Search must be text").trim().min(1, "Search can't be empty").max(150, "Search must be at most 150 characters").optional(),

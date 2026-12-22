@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { toPagination, type Page } from "../../common/pagination.js";
+import { deleteUnusedFile } from "../../common/storage/delete-unused-file.js";
 import type { FileStorage } from "../../common/storage/file-storage.js";
-import { isExternalUrl, publicFileUrl } from "../../common/storage/public-file-url.js";
-import { logger } from "../../config/logger.js";
+import { publicFileUrl } from "../../common/storage/public-file-url.js";
 import type { UploadedImage } from "../../middlewares/upload-image.js";
 import type { DbClient, TransactionRunner } from "../../prisma/db.js";
 import type { AuditActor, AuditService } from "../audit/index.js";
@@ -197,7 +197,7 @@ export class RestaurantsService {
     await this.publicFiles.put(newLogo, image.body, image.contentType);
 
     const oldLogo = await this.saveLogo(restaurantId, newLogo);
-    if (oldLogo !== null && !isExternalUrl(oldLogo)) await this.deleteUnusedFile(oldLogo);
+    if (oldLogo !== null) await deleteUnusedFile(this.publicFiles, oldLogo);
     return publicFileUrl(newLogo);
   }
 
@@ -210,17 +210,8 @@ export class RestaurantsService {
         return oldLogo;
       });
     } catch (error) {
-      await this.deleteUnusedFile(newLogo);
+      await deleteUnusedFile(this.publicFiles, newLogo);
       throw error;
-    }
-  }
-
-  // An unused file only wastes space, so failing to delete one never fails the request.
-  private async deleteUnusedFile(key: string): Promise<void> {
-    try {
-      await this.publicFiles.delete(key);
-    } catch (error) {
-      logger.warn({ err: error, key }, "unused file could not be deleted");
     }
   }
 

@@ -3,7 +3,7 @@ import { and } from "@prisma/orm-postgres/orm-client";
 import { containsPattern } from "../../common/like-pattern.js";
 import { offsetOf, type PageRequest } from "../../common/pagination.js";
 import { nowTimestamp } from "../../common/timestamps.js";
-import type { Db, DbClient } from "../../prisma/db.js";
+import type { Db, DbClient, Tx } from "../../prisma/db.js";
 import { MenuItemCategoryNotAvailableError, MenuItemInUseError, MenuItemNameInUseError } from "./menu.errors.js";
 import type {
   MenuItemChanges,
@@ -105,12 +105,45 @@ export class MenuItemsRepository {
     return item;
   }
 
+  // Adding an image and deleting the item both wait here, so the image count and the list of files stay true.
+  async lockOwned(restaurantId: string, itemId: string, tx: Tx): Promise<boolean> {
+    const lock = this.db.raw.sql`
+      SELECT id FROM public.menu_items
+      WHERE id = ${itemId}::uuid AND restaurant_id = ${restaurantId}::uuid
+      FOR NO KEY UPDATE
+    `
+      .affectedCount()
+      .build();
+    const { affectedRows } = await tx.execute(lock);
+    return affectedRows > 0;
+  }
+
   async findImages(itemIds: readonly string[], client: DbClient = this.db): Promise<MenuItemImageRow[]> {
     if (itemIds.length === 0) return [];
     const images = await client.orm.public.MenuItemImage.where((image) => image.menuItemId.in([...itemIds]))
       .orderBy([(image) => image.displayOrder.asc(), (image) => image.id.asc()])
       .all();
     return images;
+  }
+
+  async createImage(
+    itemId: string,
+    imageKey: string,
+    displayOrder: number,
+    client: DbClient = this.db,
+  ): Promise<MenuItemImageRow> {
+    // menu_item_images.id has no database default.
+    return client.orm.public.MenuItemImage.create({
+      id: randomUUID(),
+      menuItemId: itemId,
+      imageUrl: imageKey,
+      displayOrder,
+    });
+  }
+
+  async deleteImage(itemId: string, imageId: string, client: DbClient = this.db): Promise<string | null> {
+    const deleted = await client.orm.public.MenuItemImage.where({ id: imageId, menuItemId: itemId }).delete();
+    return deleted?.imageUrl ?? null;
   }
 
   async findOptionGroups(itemId: string, client: DbClient = this.db): Promise<MenuItemOptionGroupRow[]> {

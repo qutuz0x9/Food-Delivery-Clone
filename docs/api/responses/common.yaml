@@ -172,6 +172,13 @@ Conflict:
             message: You can save at most 5 delivery addresses
             error:
               code: DELIVERY_ADDRESS_LIMIT_REACHED
+        menuItemImageLimitReached:
+          summary: The menu item already has 10 images
+          value:
+            success: false
+            message: A menu item can have at most 10 images
+            error:
+              code: MENU_ITEM_IMAGE_LIMIT_REACHED
         driverBusy:
           summary: The driver's working city can't change during a delivery
           value:
@@ -476,6 +483,13 @@ NotFound:
             message: Menu item not found
             error:
               code: MENU_ITEM_NOT_FOUND
+        menuItemImageNotFound:
+          summary: No image with this id belongs to the menu item
+          value:
+            success: false
+            message: Menu item image not found
+            error:
+              code: MENU_ITEM_IMAGE_NOT_FOUND
         menuCategoryNotFound:
           summary: No menu category with this id belongs to the authenticated restaurant
           value:

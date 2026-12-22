@@ -53,6 +53,7 @@ const setup = () => {
       }),
     ),
     findOwned: vi.fn(async (_restaurantId: string, _itemId: string, _client?: DbClient): Promise<MenuItemWithCategoryRow | null> => itemRow()),
+    lockOwned: vi.fn(async (_restaurantId: string, _itemId: string, _tx: Tx): Promise<boolean> => true),
     findImages: vi.fn(
       async (_itemIds: readonly string[], _client?: DbClient): Promise<MenuItemImageRow[]> =>
         [
@@ -74,13 +75,18 @@ const setup = () => {
     findOwned: vi.fn(async (_restaurantId: string, _categoryId: string): Promise<MenuCategoryRow | null> => category()),
   };
   const restaurantsService = { requireIdByUserId: vi.fn(async (_userId: string): Promise<string> => "restaurant-1") };
+  const files = {
+    put: vi.fn(async (): Promise<void> => undefined),
+    delete: vi.fn(async (_key: string): Promise<void> => undefined),
+  };
   const service = new MenuItemsService(
     db as unknown as TransactionRunner,
     items as unknown as MenuItemsRepository,
     categories as unknown as MenuCategoriesRepository,
     restaurantsService,
+    files,
   );
-  return { service, tx, db, items, categories, restaurantsService };
+  return { service, tx, db, items, categories, restaurantsService, files };
 };
 
 const restaurantGone = () => new NotFoundError("Restaurant profile not found", "RESTAURANT_NOT_FOUND");
@@ -201,24 +207,56 @@ describe("MenuItemsService", () => {
 
       await service.deleteOne("user-1", "item-1");
 
-      expect(items.findOwned).toHaveBeenCalledExactlyOnceWith("restaurant-1", "item-1", tx);
+      expect(items.lockOwned).toHaveBeenCalledExactlyOnceWith("restaurant-1", "item-1", tx);
+      expect(items.findImages).toHaveBeenCalledExactlyOnceWith(["item-1"], tx);
       expect(items.deleteWithChildren).toHaveBeenCalledExactlyOnceWith("restaurant-1", "item-1", tx);
     });
 
     it("throws MenuItemNotFoundError for another restaurant's item, and deletes nothing", async () => {
       const { service, items } = setup();
-      items.findOwned.mockResolvedValueOnce(null);
+      items.lockOwned.mockResolvedValueOnce(false);
 
       await expect(service.deleteOne("user-1", "item-9")).rejects.toThrow(MenuItemNotFoundError);
 
       expect(items.deleteWithChildren).not.toHaveBeenCalled();
     });
 
-    it("lets MenuItemInUseError through", async () => {
-      const { service, items } = setup();
+    it("lets MenuItemInUseError through and keeps the files", async () => {
+      const { service, items, files } = setup();
+      items.findImages.mockResolvedValueOnce([{ imageUrl: "menu-items/item-1/a.png" }] as unknown as MenuItemImageRow[]);
       items.deleteWithChildren.mockRejectedValueOnce(new MenuItemInUseError());
 
       await expect(service.deleteOne("user-1", "item-1")).rejects.toThrow(MenuItemInUseError);
+
+      expect(files.delete).not.toHaveBeenCalled();
+    });
+
+    it("deletes our own files after the commit, and leaves a full URL alone", async () => {
+      const { service, db, tx, items, files } = setup();
+      const steps: string[] = [];
+      items.findImages.mockResolvedValueOnce([
+        { imageUrl: "menu-items/item-1/a.png" },
+        { imageUrl: "https://images.example.com/seed.png" },
+        { imageUrl: "menu-items/item-1/b.png" },
+      ] as unknown as MenuItemImageRow[]);
+      db.transaction.mockImplementationOnce(async (callback) => {
+        const result = await callback(tx);
+        steps.push("commit");
+        return result;
+      });
+      files.delete.mockImplementation(async (key) => void steps.push(key));
+
+      await service.deleteOne("user-1", "item-1");
+
+      expect(steps).toStrictEqual(["commit", "menu-items/item-1/a.png", "menu-items/item-1/b.png"]);
+    });
+
+    it("resolves when the item is deleted but a file can't be", async () => {
+      const { service, items, files } = setup();
+      items.findImages.mockResolvedValueOnce([{ imageUrl: "menu-items/item-1/a.png" }] as unknown as MenuItemImageRow[]);
+      files.delete.mockRejectedValueOnce(new Error("storage down"));
+
+      await expect(service.deleteOne("user-1", "item-1")).resolves.toBeUndefined();
     });
   });
 
