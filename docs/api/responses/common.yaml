@@ -223,6 +223,20 @@ Conflict:
             message: Only a pending restaurant registration can be approved or rejected
             error:
               code: RESTAURANT_NOT_PENDING
+        driverDocumentStatusUnchanged:
+          summary: The document already has the requested status
+          value:
+            success: false
+            message: The document already has this status
+            error:
+              code: DRIVER_DOCUMENT_STATUS_UNCHANGED
+        driverDocumentExpired:
+          summary: The document's expiry date has passed, so it can't be verified
+          value:
+            success: false
+            message: A document past its expiry date can't be verified
+            error:
+              code: DRIVER_DOCUMENT_EXPIRED
         driverStatusUnchanged:
           summary: The driver already has the requested status
           value:

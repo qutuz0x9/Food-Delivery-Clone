@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Db, DbClient } from "../../prisma/db.js";
+import type { Db, DbClient, Tx } from "../../prisma/db.js";
 import { DOCUMENT_STATUSES, type DriverDocumentRow, type NewDriverDocument } from "./drivers.types.js";
 
 export class DriverDocumentsRepository {
@@ -26,6 +26,29 @@ export class DriverDocumentsRepository {
   async exists(driverId: string, documentId: string, client: DbClient = this.db): Promise<boolean> {
     const document = await client.orm.public.DriverDocument.where({ id: documentId, driverId }).select("id").first();
     return document !== null;
+  }
+
+  // Two reviews at once must each record the status they really replaced in audit_log.old_value.
+  async lockOwned(driverId: string, documentId: string, tx: Tx): Promise<DriverDocumentRow | null> {
+    const lock = this.db.raw.sql`
+      SELECT id FROM public.driver_documents
+      WHERE id = ${documentId}::uuid AND driver_id = ${driverId}::uuid
+      FOR NO KEY UPDATE
+    `
+      .affectedCount()
+      .build();
+    const { affectedRows } = await tx.execute(lock);
+    if (affectedRows === 0) return null;
+    return tx.orm.public.DriverDocument.where({ id: documentId }).first();
+  }
+
+  async setStatus(
+    documentId: string,
+    status: DriverDocumentRow["status"],
+    verifiedAt: DriverDocumentRow["verifiedAt"],
+    client: DbClient = this.db,
+  ): Promise<DriverDocumentRow | null> {
+    return client.orm.public.DriverDocument.where({ id: documentId }).update({ status, verifiedAt });
   }
 
   async create(

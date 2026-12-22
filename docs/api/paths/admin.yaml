@@ -2376,9 +2376,20 @@ adminDriverDocument:
     summary: Review a driver document
 
     description: |
-      Records the outcome of reviewing a document the driver uploaded: `verified` (which also records when), `rejected` or `expired`.
+      Records the outcome of reviewing a document the driver uploaded: `verified`, `rejected` or `expired`. A document
+      can move from any status to a different one, so a mistake can be corrected. `verified` sets `verifiedAt`,
+      `rejected` clears it, and `expired` keeps it.
 
-      The change is recorded in the audit log.
+      The same status again answers `409 DRIVER_DOCUMENT_STATUS_UNCHANGED`. Verifying a document whose `expiryDate` is
+      before today (the UTC date) answers `409 DRIVER_DOCUMENT_EXPIRED`. A document of another driver answers
+      `404 DRIVER_DOCUMENT_NOT_FOUND`, and an unknown or deleted driver `404 DRIVER_NOT_FOUND`.
+
+      The change and its `audit_log` row are saved together. Two reviews at once run one after the other, and the last
+      one stays. The driver's own `status` doesn't change: approve the
+      driver with `PATCH /admin/drivers/{driverId}/status`.
+
+      `fileUrl` is a signed link that opens the private file for 5 minutes, so the response is never cached
+      (`Cache-Control: no-store`).
 
     operationId: reviewDriverDocument
 
@@ -2435,6 +2446,9 @@ adminDriverDocument:
 
       "404":
         $ref: "../responses/common.yaml#/NotFound"
+
+      "409":
+        $ref: "../responses/common.yaml#/Conflict"
 
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"

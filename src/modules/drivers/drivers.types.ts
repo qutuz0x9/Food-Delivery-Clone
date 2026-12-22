@@ -60,6 +60,8 @@ export const DOCUMENT_STATUSES = {
 
 export const DRIVER_AUDIT = { entityName: "drivers", setStatus: "driver.status.update" } as const;
 
+export const DRIVER_DOCUMENT_AUDIT = { entityName: "driver_documents", review: "driver.document.review" } as const;
+
 export const DRIVER_AVAILABILITY_STATUSES = {
   available: "available",
   busy: "busy",

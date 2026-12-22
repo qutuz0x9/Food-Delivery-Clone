@@ -1218,8 +1218,8 @@ driverDocuments:
     summary: Upload a document
 
     description: |
-      Uploads a document for review. It starts as `submitted` until an administrator verifies or
-      rejects it. A driver in any `status` can upload, `pending` included.
+      Uploads a document for review. It starts as `submitted` until an administrator marks it
+      `verified`, `rejected` or `expired`. A driver in any `status` can upload, `pending` included.
 
       Send exactly one file, in the field `file`, of at most 5 MB. The type is read from the file's
       content, not from its name or the declared MIME type. A missing file, another type, a larger

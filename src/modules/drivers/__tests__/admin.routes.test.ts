@@ -7,9 +7,16 @@ import { requireRole } from "../../../middlewares/require-role.js";
 import type { AuditActor } from "../../audit/index.js";
 import { ROLE_NAMES, type AuthContext } from "../../auth/auth.types.js";
 import { AdminDriversController } from "../controllers/admin.controller.js";
-import { DriverNotFoundError, DriverStatusUnchangedError } from "../drivers.errors.js";
+import type { DriverDocumentsService } from "../driver-documents.service.js";
+import {
+  DriverDocumentExpiredError,
+  DriverDocumentNotFoundError,
+  DriverDocumentStatusUnchangedError,
+  DriverNotFoundError,
+  DriverStatusUnchangedError,
+} from "../drivers.errors.js";
 import type { DriversService } from "../drivers.service.js";
-import type { AdminDriverSummary } from "../drivers.types.js";
+import type { AdminDriverSummary, DriverDocumentResponse } from "../drivers.types.js";
 import { buildAdminDriversRouter } from "../routes/admin.routes.js";
 
 const USER_ID = "6f1c2a9e-4b7d-4c1a-9e2f-3a5b7c9d1e2f";
@@ -32,11 +39,25 @@ const driver: AdminDriverSummary = {
   createdAt: "2026-12-17T10:00:00.000Z",
 };
 
+const DOCUMENT_ID = "75488f9f-8635-439a-9d05-8e7c88db41e1";
+const DOCUMENT_URL = `/admin/drivers/${DRIVER_ID}/documents/${DOCUMENT_ID}`;
+
+const document: DriverDocumentResponse = {
+  id: DOCUMENT_ID,
+  documentType: "national_id",
+  fileUrl: "https://signed.example.com/a.pdf",
+  status: "verified",
+  expiryDate: null,
+  verifiedAt: "2026-12-22T10:00:00.000Z",
+  createdAt: "2026-12-22T09:00:00.000Z",
+};
+
 const setup = ({ caller = { userId: USER_ID, role: ROLE_NAMES.admin } }: { caller?: AuthContext } = {}) => {
   const authenticate = vi.fn(async (_accessToken: string): Promise<AuthContext> => caller);
   const setStatus = vi.fn(
     async (_driverId: string, _status: string, _actor: AuditActor): Promise<AdminDriverSummary> => driver,
   );
+  const review = vi.fn(async (..._args: unknown[]): Promise<DriverDocumentResponse> => document);
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => {
@@ -47,10 +68,15 @@ const setup = ({ caller = { userId: USER_ID, role: ROLE_NAMES.admin } }: { calle
     "/admin/drivers",
     createAuthenticate({ authenticate }),
     requireRole(ROLE_NAMES.admin),
-    buildAdminDriversRouter(new AdminDriversController({ setStatus } as unknown as DriversService)),
+    buildAdminDriversRouter(
+      new AdminDriversController(
+        { setStatus } as unknown as DriversService,
+        { review } as unknown as DriverDocumentsService,
+      ),
+    ),
   );
   app.use(errorHandler);
-  return { app, setStatus };
+  return { app, setStatus, review };
 };
 
 const auth = { Authorization: "Bearer access-token" };
@@ -128,5 +154,78 @@ describe("PATCH /admin/drivers/:driverId/status", () => {
 
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe("DRIVER_STATUS_UNCHANGED");
+  });
+});
+
+describe("PATCH /admin/drivers/:driverId/documents/:documentId", () => {
+  it("answers 200 with the document, uncached, and passes both ids, the status and the actor", async () => {
+    const { app, review } = setup();
+
+    const res = await request(app)
+      .patch(DOCUMENT_URL)
+      .set(auth)
+      .set("User-Agent", "AdminPanel/1.0")
+      .send({ status: "verified", verifiedAt: "2020-01-01" });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toStrictEqual({ success: true, message: "Document reviewed successfully", data: { document } });
+    expect(res.headers["cache-control"]).toBe("no-store");
+    expect(review).toHaveBeenCalledExactlyOnceWith(DRIVER_ID, DOCUMENT_ID, "verified", {
+      userId: USER_ID,
+      ipAddress: expect.any(String),
+      userAgent: "AdminPanel/1.0",
+      requestId: "req-1",
+    });
+  });
+
+  it("answers 400, not 422, for a status an admin can't set, and never reviews", async () => {
+    const { app, review } = setup();
+
+    const res = await request(app).patch(DOCUMENT_URL).set(auth).send({ status: "submitted" });
+
+    expect(res.status).toBe(400);
+    expect(Object.keys(res.body.error.fields)).toEqual(["status"]);
+    expect(review).not.toHaveBeenCalled();
+  });
+
+  it("answers 400 on documentId when it isn't a UUID, and never reviews", async () => {
+    const { app, review } = setup();
+
+    const res = await request(app)
+      .patch(`/admin/drivers/${DRIVER_ID}/documents/abc`)
+      .set(auth)
+      .send({ status: "verified" });
+
+    expect(res.status).toBe(400);
+    expect(Object.keys(res.body.error.fields)).toEqual(["documentId"]);
+    expect(review).not.toHaveBeenCalled();
+  });
+
+  it("answers 401 without a token and 403 for the driver, and never reviews", async () => {
+    const asGuest = setup();
+    const asDriver = setup({ caller: { userId: USER_ID, role: ROLE_NAMES.driver } });
+
+    const unauthenticated = await request(asGuest.app).patch(DOCUMENT_URL).send({ status: "verified" });
+    const forbidden = await request(asDriver.app).patch(DOCUMENT_URL).set(auth).send({ status: "verified" });
+
+    expect(unauthenticated.status).toBe(401);
+    expect(forbidden.status).toBe(403);
+    expect(asGuest.review).not.toHaveBeenCalled();
+    expect(asDriver.review).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [new DriverNotFoundError(), 404, "DRIVER_NOT_FOUND"],
+    [new DriverDocumentNotFoundError(), 404, "DRIVER_DOCUMENT_NOT_FOUND"],
+    [new DriverDocumentStatusUnchangedError(), 409, "DRIVER_DOCUMENT_STATUS_UNCHANGED"],
+    [new DriverDocumentExpiredError(), 409, "DRIVER_DOCUMENT_EXPIRED"],
+  ])("answers the service's %s", async (error, status, code) => {
+    const { app, review } = setup();
+    review.mockRejectedValueOnce(error);
+
+    const res = await request(app).patch(DOCUMENT_URL).set(auth).send({ status: "verified" });
+
+    expect(res.status).toBe(status);
+    expect(res.body.error.code).toBe(code);
   });
 });
