@@ -1,0 +1,27 @@
+{
+  "mcpServers": {
+    "context7": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@upstash/context7-mcp"
+      ]
+    },
+    "github": {
+      "url": "https://api.githubcopilot.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${GITHUB_PAT}"
+      },
+      "variables": [
+        {
+          "name": "GITHUB_PAT",
+          "title": "GitHub Personal Access Token",
+          "description": "GitHub Personal Access Token used for Bearer authentication with the GitHub Copilot MCP server."
+        }
+      ]
+    },
+    "zod": {
+      "url": "https://mcp.inkeep.com/zod/mcp"
+    }
+  }
+}

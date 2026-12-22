@@ -1,0 +1,6 @@
+{
+  "name": "food-delivery-clone-mcp",
+  "displayName": "Food Delivery Clone MCP",
+  "version": "1.0.0",
+  "description": "Workspace-scoped MCP servers for Food Delivery Clone (mirrors .mcp.json)."
+}
