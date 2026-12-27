@@ -1,328 +1,129 @@
 # Build mode
 
-Order: Project check → Phase 1 (Design) → wait for approval → Phase 2 (Scaffold).
+Order: Read & Triage → Thinking Pass (in chat) → 1-Screen Plan & Choice → Build / Scaffold.
 
-## Project check
+This skill lives in the project, so `CLAUDE.md` and `.claude/rules/` always win over anything written here.
 
-Do this silently, then summarize it in one line in the plan. This skill lives in the project, so `CLAUDE.md` and
-`.claude/rules/` win over anything written here.
+## Step 0: Read & Triage (silently)
 
-1. **Read `package.json`:** the versions of Express, Prisma, Zod, Vitest and Supertest, the scripts, and the module system. Check whether `tsconfig.json` exists.
-2. **Find the module** named in the request and the closest existing feature. Mirror its structure, naming, error shape and transaction style.
-3. **Find the issue:** the number in the request (`#9`), or an open issue assigned to the user with this title
-   (`gh issue list --assignee @me --state open --json number,title`). Read it with `gh issue view <n>`. Keep its
-   acceptance criteria and **every question or decision it asks for**. Show them to the user in the first interview
-   message, because they are requirements, not answers. No issue, or `gh` fails → say so in one line and go on.
-4. **New project or missing parts of the stack:** plan a "Project setup" step with the dependencies to install and the base files from the default layout in `stack.md`.
-5. **Decide what the user gets this time,** using `.learning/progress.md`:
-   - **Design stage:** `questions` or `draft`.
-   - **Core concepts:** the stage of each one this feature uses.
-   - **Foundation:** the next undone one. If the feature creates it, the user writes it. If it already exists, the user explains it back.
-   - **Refresher:** if one is due, pick a graduated concept this feature can use, the one practiced longest ago.
+Read before saying anything:
 
-## Phase 1: Design
+1. **The issue:** accept `issue 72`, `#72`, `72`, or a feature name (look up a matching open issue with `gh issue list --assignee @me --state open --json number,title`, then `gh issue view <n>`). Keep every endpoint in the issue, its acceptance criteria, and any open decisions. If `gh` fails or there is no issue, note it in one line and continue.
+2. **The contract:** `src/prisma/contract.prisma` for every table this feature reads, writes, or depends on (columns, `VarChar` limits, unique/CHECK constraints, enums, FKs, `deleted_at`).
+3. **The rules & spec:** relevant sections of `.claude/rules/domain-rules.md`, `docs/api/paths/<domain>.yaml`, and `docs/requirements/APIs-Endpoints.md`.
+4. **Neighboring modules:** the closest existing feature and every other module this feature calls or affects.
+5. **Repo state:** `git status`, `git branch --show-current`, and `.learning/progress.md` (**Active Focus** items).
 
-If the feature request is too vague to design (for example, it's unclear what the feature does), ask up to 3 short questions first. Do not ask design questions here. Design is the user's job, below.
+### Classify every endpoint (per-endpoint triage)
 
-Before the first design question, create the feature folder with its **Overview** hub, the **Database Diagram** note and the **Questions** note (see `notes.md`), so the user can see the tables while answering and has room to answer. Update the Overview after every later note.
+An issue often contains **2–5 endpoints** mixing routine reads/writes with 1–2 hard endpoints. Classify **each endpoint individually** as **Routine CRUD** or **Rich Engineering**:
 
-If the vault has a **Design Checklist** (`03- Development/Features/00- Design Checklist.md`, see `notes.md`), give its path in the first interview message and suggest rereading it first. It lists the user's own past misses, so it's their learning, not a hint for this feature.
+- **Rich Engineering** if the endpoint involves **any** of:
+  - Orders, payments, money, totals, refunds, discounts, payouts
+  - Auth, tokens, sessions, permissions, sensitive security boundaries
+  - Concurrency / races (check-then-act, unique inserts, double submit, shared rows)
+  - Multi-table transactions or state transitions (status machines)
+  - Cross-module side effects (one action changes invariants another module depends on)
+  - Performance, query optimization, indexing, or high-load / scale concerns
+  - A pattern the project has never used before
+- **Routine CRUD** if it is standard create/read/update/delete on one domain with none of the above (e.g., `GET /cart`, `GET /orders`, `GET /orders/:id`).
 
-### Design stage `questions`
+Show the classification in a short table (endpoint | track | why) so the user can override any row:
 
-Interview the user one section at a time, **in `00- Questions.md`** (see `notes.md`): append the section's questions as `## Design <n> - <Section>`, and the user answers them all there, then types `answered`. Start the first message with one line: it takes about 10 minutes, short answers are fine, "I don't know" is a fine answer, `skip` leaves a question empty, and `back` means they changed an earlier section (read it again).
+- **0 Rich endpoints** → whole issue takes **Track A (Routine CRUD)**.
+- **1–2 Rich endpoints** (most issues) → **Track B** in **one shared pass** (all Routine endpoints in the same issue are built and tested automatically by AI in the same PR; the thinking pass and your 1–2 surgical pieces focus only on the Rich endpoints).
+- **3+ Rich endpoints** (big issue) → 1 shared `01- System Map.md` for the whole issue, then offer to **chunk it on the same branch** (Rich endpoint 1 → green → Rich endpoint 2 → green → 1 combined review and PR) so no single sitting gets heavy. Always **1 issue = 1 branch = 1 PR = 1 vault folder (max 5 short pages)**.
 
-Go through these 7 sections in order. Adapt the questions to the feature: drop the ones that don't apply, and add one when the feature needs it (for example, "Should register also log the user in?").
+---
 
-1. **Endpoint:** method → route → request body → success status → response body
-2. **Business logic and flow:** no numbered questions here; the user prefers this. It works in three steps:
-   1. **The user tells the flow in their own words,** from "the client sends the request" to "the client gets the
-      response", in one go, under one `**My answer:**`. Ask for it in one line, and name what a full flow usually
-      covers so they can include it:
-      who is affected, the rules and where they come from, what is read, checked, decided and written, what happens
-      on each side of a check, which rows change state, and anything after the response. Point to
-      `.claude/rules/domain-rules.md` (or the project's rules file) and the contract as places to look.
-   2. **Claude checks the flow and gives hints, not answers and not questions.** Write each hint as a short
-      statement that points at **where** to look or **what kind** of thing is missing, never at the fix. For example:
-      "The Accounts section of `domain-rules.md` has a rule about presenting a token; compare your flow with it."
-      or "Your flow has checks but doesn't say what happens when one fails." or "One column you set is read by
-      another feature." At most 5 hints, the most important first, as a `> [!tip] Hints` callout under the flow. No
-      verdicts here; they come after all 7 sections.
-   3. **The user may revise the flow once** under `**My revision:**` (or say `done`). The revised flow is the one
-      compared and scored.
+## Track A: Routine CRUD (Fast Track)
 
-   At the comparison, this section gets one judged item per step or rule of the final flow, plus one per item the user
-   missed.
-3. **Errors:** the user never lists errors here. Claude gives the shared ones, and the user answers 2-3 error puzzles
-   about this feature (see "The Errors section" below)
-4. **Data:** never a list of tables and columns. 2-3 puzzles on real-looking rows (see "The Data section" below)
-5. **Validation:** rules for each field → which rules go in the Zod schema and which in the service
-6. **Transaction:** is one needed? → what goes inside → what runs after it
-7. **Edge cases and security:** every case the user can think of, one per line. Give
-   four thinking prompts, with no answers, because beginners often have nothing to start from here:
-   - *two requests at the same moment?*
-   - *a step fails halfway?*
-   - *what would an attacker try?*
-   - *data that already exists, or was deleted?*
+Do not waste the user's energy on plain CRUD.
 
-Each section:
+1. Show a **1-screen plan** in chat (endpoint, rules, files, tests, and any open question from the issue or contract gaps).
+2. Ask: **Reply `go` to ship it, `rich` to do the full learning pass instead, or tell me what to change.**
+3. After `go`: check the branch (Hard stops), write the code, OpenAPI spec, and tests, run self-review + break-check + lint + typecheck + build + tests (and security review if touching personal/admin data).
+4. Write **1 tiny summary note** in the vault (see `notes.md`, "Routine CRUD"), update `.learning/progress.md` (`routine CRUD`), and report in chat: what works, real test counts, any non-obvious trade-off (if any), and the draft commit message.
 
-- **In the file:** one `###` per question, in the order above, each with `**My answer:**` (see `notes.md`). Under the
-  `##`, it may point to where to look (for example, "read `src/prisma/contract.prisma`"), but never hints at the
-  answer.
-- **In chat, one or two lines only:** `Phase 1: Your Design · <Section> (<n>/7) is in 00- Questions.md. Answer under
-  each question, then type answered.` The first message also gives the paths of the Questions note, the Database
-  Diagram and the Design Checklist.
-- **If the answer can be copied from a file, it isn't a question.** Give that part, and ask something the user must work
-  out: predict, compare, decide, find the bug. This goes for every section.
-- **When the user types `answered`,** read the section from the file. Don't judge it: all feedback waits for the
-  comparison. If an answer is empty, unclear or missing, add a `> [!question]` under only those answers and say in chat
-  which numbers to look at. `skip` and "I don't know" are answers.
+---
 
-**The Errors section** trains judgement, not copying (the user's request, 2026-12-14: listing the same errors in every
-feature taught nothing). It has two parts:
+## Track B: Rich Engineering (Fast Systems Thinking + Flexible Coding)
 
-1. **Given:** a read-only table of the errors this route gets for free from shared code (`authenticate`, `requireRole`,
-   `validate`, `errorHandler`), read from the real files. Don't put an error of the feature itself in it, and don't
-   name what is missing: that would give away an answer.
-2. **2-3 puzzles,** each a `###` about this feature's real code or flow. Pick the kinds that fit the feature and the
-   user's open Design Checklist items, and don't repeat the same mix as the last feature:
+### Step 1: Set the stage (zero gotchas)
 
-   | Kind | The user answers |
-   | --- | --- |
-   | **Decide** | a case with two or more defensible statuses: which one, and what the client app does with it. An error decision the issue leaves open is always one of these |
-   | **Which error wins** | one request with several problems at once: what comes back first, and after each fix |
-   | **Trace it** | a case and a real method: which line throws, what the client gets, and if that is the right answer |
-   | **What does it leak** | two possible answers: what an attacker learns from each |
-   | **Fix the response** | a bad error response: what is wrong with it for the client |
+Create `01- System Map.md` in the feature's vault folder now (short DB diagram + related modules, see `notes.md`) so the user can glance at the tables if they want.
 
-   A puzzle never says "you forgot this case". A missing outcome in the user's flow is judged in Business logic and flow.
-   A kind answered right in two features in a row gets a harder version, or is dropped.
+Then send **one tight chat message** (about 15–20 lines max) with:
 
-**The Data section** works on rows, not on names (the user's request, 2026-12-14: naming tables and fields that are
-already in the diagram taught nothing). It has two parts:
+1. **Context upfront** (never quiz the user on facts hidden in spec files):
+   - Endpoint(s) and what the spec/issue already fixes (including any special fields like `replaceCart` or open issue decisions).
+   - Tables & other modules touched.
+   - Link to `01- System Map.md`.
+2. **The 2–4 Hard Problems** in this feature (concrete names, no solutions): e.g., *"two adds at once"*, *"replacing a cart atomically"*, *"server-side price + option rules"*, *"keeping stored subtotal accurate"*.
+3. **One Active Focus reminder** (only if one of the user's Active Focus items directly applies here — one line, helpful, never nagging).
+4. **Your turn (5–10 min, in chat):**
+   Ask the user to reply in their own words (skip obvious Zod/400/auth plumbing):
+   - **Flow & System Impact:** high-level steps + how this feature affects other modules, tables, or stored totals.
+   - **Hard Problems:** how you'd handle those 2–4 problems (and any open decision from the issue).
+   - **Edge Cases & Test Plan:** what can break, and what kind of test proves each tricky case (`unit`, `route`, `DB / race`, or `E2E`).
 
-1. **Given:** 2-6 small rows per table, before the request, with the important columns only. Include rows that a careless
-   write would damage (another user's row, an old or closed one), but never point at them.
-2. **2-3 puzzles,** each a `###`. Pick the kinds that fit the feature and the user's open SQL and checklist items:
+Stop and wait for their reply.
 
-   | Kind | The user answers |
-   | --- | --- |
-   | **Before and after** | the cells that change, and a row they leave alone on purpose. Use it whenever the feature writes |
-   | **Write the SQL** | the statements that do it, how many rows each changes, and what a missing condition breaks |
-   | **Explain the value** | why a stored value looks the way it does, and what that means for the code |
-   | **Find the bad row** | rows left by a buggy version: what the bug was, and who notices it |
-   | **Will the database stop it** | a few bad writes: which ones a constraint refuses, and what must stop the others |
-   | **Who else reads it** | another feature that breaks when this column gets the wrong value |
+### Step 2: Honest, Kind "You vs Me" + 1-Screen Plan
 
-   Which module owns each table, and any contract change, are Claude's to put in the plan (section 5), unless the feature
-   makes them a real decision. Then they are a puzzle.
+Read the user's reply like a staff engineer pairing with them. Do **not** penalize them for skipping obvious plumbing (like "Zod checks the body → 400"). Focus on **real engineering thinking**: logic order, cross-module impact, hard problems, security/money invariants, and edge cases.
 
-In Edge cases, the user lists cases instead of answering numbered questions. After their list, ask once in
-chat "More cases, or `done`?"; new cases go under the same answer. Business logic and flow follows its own three steps
-(above).
+In **one chat reply**:
 
-**Test design, after Edge cases:** when the user says `done` in Edge cases, launch the `test-designer` agent with
-phase `design`, the feature and its module, the user's answers to all 7 sections, the vault feature folder and the file
-name `02- Test Design.md`. It writes that note (see `notes.md`) and returns `COVERED`, `HINTS` and a `FULL LIST`. Then:
+1. **You vs Me** (no `/10` score, no `Needs work`, no red-pen wall):
+   - **Nailed:** 2–4 real things they got right (especially systems thinking or good instincts).
+   - **Gaps & Ripple Effects:** only the real things they missed or got wrong — each in 2–3 lines: what happens in production if missed, and how to handle it.
+   - **Edge Cases & Test Levels:** what they caught + any critical edge case they missed (with which level proves it: unit, DB, race, or E2E).
+   - **Different & Valid:** if their design differs from yours and works well, say so and use theirs.
+2. **Write `02- You vs Me.md`** in the feature's vault folder (short, scannable, see `notes.md`).
+3. **Show the 1-Screen Plan** in chat:
+   - Agreed flow & key decisions (including any open issue decision or contract change).
+   - **Files** (new / edit).
+   - **Your surgical coding pick (1–2 pieces total for the pass, ~20–50 lines total — even on multi-endpoint issues):**
+     - **Piece 1 (Core Brain):** the single trickiest logic, transaction, invariant, or query in the Rich endpoint(s) — never boilerplate or Routine endpoints.
+     - **Piece 2 (Edge-Case Tests, optional or 1–2 sharp tests):** proving the edge cases the user cares about most (or pre-written failing tests targeting Piece 1 for immediate red → green).
+   - **AI writes the other 80–90%:** every Routine endpoint in the issue, plus routes, controllers, mappers, routine Zod, OpenAPI spec, setup helpers, and the rest of the test suite.
+4. **End with the guilt-free choice:**
+   > Reply **`code`** to write the 1–2 pieces above (red → green), **`code <pick>`** to pick only what you want, **`auto`** to let me write everything + give you a 2-min trade-off walkthrough, or tell me what to change.
 
-1. Add the note's row to the Overview. Put the `HINTS` exactly as the agent wrote them under the Edge cases answer in
-   `00- Questions.md`, as a `> [!tip] Hints` callout, with no answers added. In chat: the Test Design note's path, how
-   many of the user's cases it covers, and "the hints are under your Edge cases answer".
-2. The user may add cases once under `**My revision:**`, or say `done`. The revised list is the one compared and
-   scored. Add the new cases to the note's "My cases, by technique" table.
-3. Keep the `FULL LIST` out of the chat and the notes until the comparison. Use it there, for the Edge cases
-   **Missed** items, and in plan section 8. `/feature-test` starts from that section, so every agreed case must be in
-   it.
+Stop here. Never write code or install packages before the user chooses.
 
-If the agent fails, say so in one line and go on without it.
+---
 
-When a section is finished, append the next one to the file and say so in one line. Don't repeat the answers in
-chat: the user can see them in the file.
+### Step 3: Build / Scaffold
 
-When all 7 sections are done, **compare** (the You vs me step). Judge every answer, and every item the user missed,
-with one of these verdicts:
+First check the branch (Hard stops). Never work on `main`.
 
-- **Match**
-- **Missed:** something important is missing
-- **Different, valid:** use the user's design
-- **Different, risky:** explain the trade-off and let the user choose
-- **Wrong:** a bug or security problem; it must change
+If the plan includes an approved contract change, follow the `prisma-8` skill: edit `src/prisma/contract.prisma` → `npm run contract:emit` → `npm run migration:plan -- <name>` → show the migration and ask before running `npm run db:migrate` (and `npm run test:db:migrate` if `db-test` is up).
 
-Then rate the round:
+#### If the user chose `code` or `code <pick>`
 
-| Rating | Meaning |
-| --- | --- |
-| **Strong** | no must-fix gaps |
-| **OK** | 1–2 must-fix gaps |
-| **Needs work** | 3 or more |
+1. **Write all AI-owned files completely:** routes, controllers, mappers, errors, routine schemas/queries, wiring, `docs/api/` spec + `docs/requirements/APIs-Endpoints.md` (`npm run lint:api`), and clean comment-free code (`stack.md`).
+2. **Create the user's 1–2 pieces** with a single clean `// LEARN-TODO: <Piece name>` marker and `throw new Error("LEARN-TODO: <Piece name>")` (or `it.todo(...)` for a user-written edge-case test). No essay comments in code.
+3. **Write failing tests that target the user's code pieces** (so the moment the user implements Piece 1, they watch real tests flip **red → green**). Write all tests covering AI-only code so they already pass.
+4. **Verify:** run `npm run typecheck`, `npm run lint`, `npm run lint:api` (if spec changed), and `npm test` (plus `npm run test:db` if `db-test` is up). Confirm AI-only tests pass and user-piece tests fail cleanly.
+5. **Update `.learning/progress.md`** (`in progress · designed + coding`) and write the initial **`03- Decisions & Trade-Offs.md`** (see `notes.md`).
+6. **Report in chat (short, energized):**
+   - What's ready and wired up.
+   - Your 1–2 pieces: exact file, method/test name, 2–3 bullet goal (what it must guarantee + helpers/errors available), and the exact `npx vitest run ...` command to watch them flip **red → green**.
+   - "Ask anytime for a quick hint or teammate mode. When it's green, run `/feature-build review`."
 
-A **must-fix gap** is any of these:
+#### If the user chose `auto`
 
-- a missed error case that changes the API contract
-- wrong status code meaning
-- a missing constraint that allows bad data
-- a missing or wrong transaction that can leave data inconsistent
-- a security problem
-- a missed business rule, or a flow step in the wrong order, that lets bad data in or lets an action happen that the
-  rules forbid
-
-Then, in this order (see `notes.md` for each note):
-
-1. **Verdicts in `00- Questions.md`:** a `success`, `warning` or `failure` callout under every answer, a `### <item>
-   (missed)` for every item the user missed, and a `Why` link on every non-success.
-2. **The Design Review note:** the score, the rating, and one explained section per non-success item. It never quotes
-   the user's answers.
-3. **The plan** from the agreed design, then the **Logic & Flow** note, and the **Test Design** note's "All cases
-   (after the design)" section from the agent's full list and plan section 8.
-4. **`## Think before you code`** in `00- Questions.md`: plan section 11, one `###` per question. Answering is
-   optional; the next review judges what is answered.
-5. **The Design Checklist:** add every **Missed**, **Wrong** and must-fix item (create it on the first round).
-
-**In chat, short:** the score and the rating, the must-fix gaps one line each, the 2–3 biggest strengths, the paths of
-the Questions note (verdicts) and the Design Review (explanations), then the short plan (below). No full table in chat:
-the verdicts are under the answers.
-
-### Design stage `draft`
-
-1. Create `.learning/plans/<feature-slug>.md` with the plan template headings and a one-line hint under each. The user fills in sections 1–3 and 5–8.
-2. Tell the user to fill it in and say `ready`. Stop.
-3. **Design review:** for each section, list what's good and the issues as **Must fix / Should fix**. Write the issues as questions, not answers. Rate the round (same scale as above).
-   For section 8, first launch the `test-designer` agent with phase `design`, the plan path, the vault feature
-   folder and the file name `02- Test Design.md`. It writes the Test Design note. Its hints are the section 8 issues, and its full list stays hidden, as
-   in the `questions` stage.
-4. The user revises until there are no Must-fix issues. Then Claude writes sections 4, 9, 10 and 11, finalizes the
-   plan, and fills the Test Design note's "All cases (after the design)" section.
-5. Write the **Design Review** note (see `notes.md`): the score per plan section and one explained section per
-   issue. The plan itself holds the user's answers, so in this stage the Questions note starts with `## Think before
-   you code`. Then the **Logic & Flow** note from the finalized plan. Add the round's Must-fix issues to the **Design
-   Checklist**.
-
-### Plan template
-
-Write the plan to `.learning/plans/<feature-slug>.md`. In chat, show a short version: the decisions the issue asked
-for, the approval tests in one line, the user's part (section 10) as a table, and the plan's path.
-
-```markdown
-# Plan: <Feature>
-
-Notes: <vault feature folder, see notes.md>
-Issue: <#n and title, or none>
-Branch: <the current branch; on `main`: not created yet>
-Go: <go-me, go-me (pieces) or go-auto; added after the choice>
-
-## 1. Goal and assumptions
-What the feature does, and the assumptions.
-From the issue: the acceptance criteria, and each decision it asks for with what we decided.
-Project: <TS or JS, Express version, existing feature mirrored>. New dependencies: <list or none>.
-
-## 2. Endpoint contract
-- Method and route
-- Request body: example JSON
-- Success: status code and example JSON
-- Errors table: Case | Status | Error code / message
-
-## 3. Business logic and request flow
-- **Rules:** every business rule the feature follows, one per line, with its source (contract, rules file, decision).
-- **Flow:** numbered list, one line per hop, saying what happens and why that layer owns it:
-  router → validate middleware → controller → service → repository → Prisma → back up → errorHandler.
-  Inside the service, one line per check, decision and write, in the order they run.
-- **Decisions:** each branch point with its condition and both outcomes.
-- **State changes:** each row that changes state (from → to), and what must never happen.
-Show where each error is thrown and where it becomes a response.
-
-## 4. Files
-Table: File | Layer | Who writes (Claude / You) | Purpose
-
-## 5. Data model
-Tables and fields the feature reads and writes, with the constraints that matter. **Contract change:** none, or the
-proposed change (fields, types, constraints, indexes, migration name). The contract is the source of truth: something it
-doesn't model is proposed and agreed here, never added later.
-
-## 6. Validation rules
-Table: Field | Rules | Where (Zod schema vs service)
-
-## 7. Transaction and error design
-- Which writes run inside one interactive transaction, and what runs after it.
-- What happens on failure.
-- Which layer translates Prisma errors (e.g. a unique violation) into app errors.
-
-## 8. Edge cases and security
-
-## 9. Approval tests
-Table: Test (describe › it) | What it checks | Covers | Kind (success / key failure)
-Claude writes them. The other cases of sections 2 and 8 are left for `/feature-test map`.
-
-## 10. Your part
-Table, in the recommended order (usually repository → Zod rules → service):
-Piece | Kind (core / foundation / refresher) | Stage | One line on what it must do
-Then the foundation of this feature: written, or explain-back (its 3 questions go in `00- Questions.md` at the
-scaffold, answered before review).
-Design rating for this round, and the user's design stage.
-
-## 11. Think before you code
-2–4 questions without answers, about things the user's design did not cover.
-```
-
-Give the paths of the Questions, Design Review and Logic & Flow notes in one line each.
-
-End with the choice from `go.md`: **Reply `go-me` to write your pieces, `go-me <pieces>` to write only some of them,
-`go-auto` to let me write everything, or tell me what to change.**
-
-**Stop here.** Do not create code files or install anything until the user approves.
-
-## Phase 2: Scaffold (after `go-me` or `go-auto`)
-
-The steps below are for `go-me`. For every piece the user didn't keep, follow "What Claude does for an auto piece or
-test" in `go.md`: no `LEARN-TODO`, nothing expected to fail, and your own review before the report.
-
-**First, the branch.** Only the user and `team-lead` create branches. Before writing or installing anything, check that
-the work isn't on `main`:
-
-- Run `git status` and `git branch --show-current`. If there are uncommitted changes that don't belong to this
-  feature, stop and ask what to do with them.
-- **On `main`:** stop. Give the user the two ways, then wait until `git branch --show-current` shows another branch:
-  `/team-lead start <issue>`, or `git switch -c feature/<feature-slug>` (extend mode: `enhance/<change-slug>`). If the
-  feature's branch already exists (a feature resumed later), give `git switch <branch>` instead.
-- **On another branch:** use it, whatever its name. If it clearly belongs to other work, ask first.
-- Put the branch name in the plan's `Branch:` line and in the Build Log, and say it in one line. Never commit, push or
-  merge without asking.
-
-1. **Project setup** (if planned): install the dependencies and create the base files.
-2. **Contract** (only when plan section 5 has a contract change the user agreed to). Prisma 8, so follow the `prisma-8`
-   skill, never `prisma migrate dev` or `prisma generate`:
-   - Edit `src/prisma/contract.prisma`, then `npm run contract:emit`.
-   - `npm run migration:plan -- <name>`. Show the planned migration and **ask before applying it**.
-   - `npm run db:migrate`, and `npm run test:db:migrate` when `db-test` is up.
-   - Exception: if the data model is this feature's **written** foundation, leave the contract to the user, and emit and
-     plan only after they write it.
-3. **Claude-owned files:** write them completely, following `stack.md`.
-   - **The API spec, in the same change:** when the route, a response or an error code is missing or different in
-     `docs/api/`, update it (`.claude/rules/open-api-rules.md`; `/openapi-generator` for a missing domain), update
-     `docs/requirements/APIs-Endpoints.md`, and run `npm run lint:api`. The agreed plan section 2 is what it must say.
-4. **User-owned pieces:** create them in the `LEARN-TODO` format for their kind and stage (see `stack.md`):
-   - core concepts
-   - the refresher
-   - a **written** foundation (guided)
-5. **Tests:** write the approval tests from plan section 9, following `levels.md`, `unit.md` and `integration.md` in
-   `../feature-test/`, and no others.
-6. **Verify:** run the type check, lint, `npm run lint:api` (when the spec changed) and the tests (see `stack.md`).
-   - Tests that cover user pieces should fail.
-   - Tests of Claude-only code should pass.
-7. **Progress:** update `.learning/progress.md`. Add the feature as `in progress` with its `go` choice, and record the
-   design rating. Follow `progress-rules.md`, and keep the file's own layout.
-8. **Notes:** write the **Build Log** and the **To-Do** notes (see `notes.md`), from the real files and the real
-   results of step 6. Update the **Logic & Flow** note's "Where each rule lives" section with the real file and
-   method names. Append the questions the user will answer to `00- Questions.md`: `## Explain-back - <foundation>`
-   (an explain-back foundation) and `## Own it` (auto pieces, `go.md`).
-9. **Report briefly:**
-   - the paths of the Logic & Flow, Build Log and To-Do notes
-   - files, grouped as "I wrote" and "You write"
-   - the user's pieces in order, with file, method, kind and stage, and which one to start with
-     (the full checklist is in the To-Do note)
-   - if there is an **explain-back** foundation: the file to read, and "its 3 questions are in `00- Questions.md`"
-   - the commands to run the tests and the type check
-   - "When you finish, run `/feature-build review`. After it's approved, `/feature-test map`."
-   - with auto pieces: the files to read, in order, and "the 3 own-it questions are in `00- Questions.md`: answer
-     them there, then run `/feature-build review`"
-   - if the last solo session was more than 14 days ago, one line suggesting `/feature-build solo`
+1. **Write the entire feature** (code, OpenAPI spec, `APIs-Endpoints.md`, and full tests — unit, route, DB, and race tests for any concurrency topic, plus E2E if it completes a journey and setup exists).
+2. **Self-review & break-check** in a temporary copy (`stack.md`, "Temporary copy"): break each key rule/error line and confirm a test fails on its assertion; fix any weak test.
+3. **Security review** (when touching auth, tokens, passwords, payments, orders, money, admin actions, or personal data): launch `security-reviewer`, save `04- (Security) <Feature>.md` in the vault folder, fix Priority 1 findings and spec drift, log Priority 2/Low items to `00- Security Priorities.md`.
+4. **Verify:** run `npm run lint`, `npm run typecheck`, `npm run build`, `npm run lint:api` (if changed), `npm test`, and `npm run test:db -- <files>` (if `db-test` is up; otherwise state honestly what wasn't run).
+5. **Write short Obsidian notes** (`notes.md`):
+   - `03- Decisions & Trade-Offs.md` (plan, why X over Y, edge cases proved, draft commit/PR).
+   - At most 1 short `Explanations/` note per **genuinely new** critical concept (max ~80–100 lines each; skip concepts already covered in `Explanations/` and just link them).
+6. **Update `.learning/progress.md`** (`done (PR pending) · designed + auto`, update **Active Focus** / **Mastered** honestly from Step 2).
+7. **Report in chat — the 2-Minute Trade-Off Walkthrough:**
+   - What now works + real test results (and anything not run).
+   - **Why X over Y (2–4 key decisions):** for each non-obvious design choice in the code, show the exact `file › method`, what was chosen, **what other option existed**, and **why this one won** — so the user owns the architecture in 2 minutes without chasing files.
+   - Security findings (if any) + note paths + draft commit message.
