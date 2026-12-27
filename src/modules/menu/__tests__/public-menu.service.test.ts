@@ -70,6 +70,7 @@ const setup = ({
   findImages = vi.fn(async (): Promise<MenuItemImageRow[]> => []),
   findOptionGroups = vi.fn(async (): Promise<MenuItemOptionGroupRow[]> => []),
   findOptionValues = vi.fn(async (): Promise<MenuItemOptionValueRow[]> => []),
+  findOrderableItemIds = vi.fn(async (): Promise<string[]> => [ITEM_1_ID]),
 } = {}) => {
   const publicMenuRepository = {
     isRestaurantPublic,
@@ -77,6 +78,7 @@ const setup = ({
     findActiveItemsByRestaurant,
     searchPublicItems,
     findPublicItemById,
+    findOrderableItemIds,
   } as unknown as PublicMenuRepository;
   const itemsRepository = {
     findImages,
@@ -94,6 +96,7 @@ const setup = ({
     findImages,
     findOptionGroups,
     findOptionValues,
+    findOrderableItemIds,
   };
 };
 
@@ -289,6 +292,26 @@ describe("PublicMenuService", () => {
             values: [{ id: "v-1", name: "Extra cheese", priceAdjustment: 15, displayOrder: 1 }],
           },
         ],
+      });
+    });
+  });
+
+  describe("describeItems", () => {
+    it("gives each asked item its first image and whether it can still be ordered, asking once per item", async () => {
+      const { service, findImages, findOrderableItemIds } = setup({
+        findImages: vi.fn(async (): Promise<MenuItemImageRow[]> => [
+          { id: "img-1", menuItemId: ITEM_1_ID, imageUrl: "https://cdn.example.com/1.jpg", displayOrder: 0 },
+          { id: "img-2", menuItemId: ITEM_1_ID, imageUrl: "https://cdn.example.com/2.jpg", displayOrder: 1 },
+        ] as unknown as MenuItemImageRow[]),
+      });
+
+      const described = await service.describeItems([ITEM_1_ID, ITEM_2_ID, ITEM_1_ID]);
+
+      expect(findImages).toHaveBeenCalledExactlyOnceWith([ITEM_1_ID, ITEM_2_ID]);
+      expect(findOrderableItemIds).toHaveBeenCalledExactlyOnceWith([ITEM_1_ID, ITEM_2_ID]);
+      expect(Object.fromEntries(described)).toStrictEqual({
+        [ITEM_1_ID]: { imageUrl: "https://cdn.example.com/1.jpg", isOrderable: true },
+        [ITEM_2_ID]: { imageUrl: null, isOrderable: false },
       });
     });
   });

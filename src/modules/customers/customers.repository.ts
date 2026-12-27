@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Scalars } from "@prisma/orm-postgres/family-contract/types";
 import { nowTimestamp } from "../../common/timestamps.js";
 import type { Models } from "../../prisma/contract.d.js";
-import type { DbClient } from "../../prisma/db.js";
+import type { Db, DbClient, Tx } from "../../prisma/db.js";
 import type { Gender } from "./customers.types.js";
 
 export type CustomerRow = Scalars<Models.public_Customer>;
@@ -33,9 +33,9 @@ export interface CustomerProfileChanges {
 }
 
 export class CustomersRepository {
-  private readonly db: DbClient;
+  private readonly db: Db;
 
-  constructor(db: DbClient) {
+  constructor(db: Db) {
     this.db = db;
   }
 
@@ -72,6 +72,15 @@ export class CustomersRepository {
       )
       .first();
     return customerWithUserRow;
+  }
+
+  // NO KEY UPDATE, not UPDATE: it queues one customer's writes but doesn't block inserts elsewhere
+  // whose foreign key points at this customer row.
+  async lockCustomer(customerId: string, tx: Tx): Promise<void> {
+    const lock = this.db.raw.sql`SELECT id FROM public.customers WHERE id = ${customerId}::uuid FOR NO KEY UPDATE`
+      .affectedCount()
+      .build();
+    await tx.execute(lock);
   }
 
   async updateProfile(

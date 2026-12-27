@@ -304,16 +304,6 @@ describe("DeliveryAddressesRepository (database)", () => {
     });
   });
 
-  describe("lockCustomer", () => {
-    it("locks the customer row inside a transaction without an error", async () => {
-      await withRollback(async (tx) => {
-        const customerId = await createCustomer(tx);
-
-        await expect(repository.lockCustomer(customerId, tx)).resolves.toBeUndefined();
-      });
-    });
-  });
-
   describe("one default per customer", () => {
     it("rejects a second default address for the same customer", async () => {
       await withRollback(async (tx) => {

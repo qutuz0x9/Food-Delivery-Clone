@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { nowTimestamp } from "../../common/timestamps.js";
-import type { Db, DbClient, Tx } from "../../prisma/db.js";
+import type { Db, DbClient } from "../../prisma/db.js";
 import type {
   DeliveryAddressChanges,
   DeliveryAddressRow,
@@ -62,15 +62,6 @@ export class DeliveryAddressesRepository {
       latitude: toNumeric(latitude),
       longitude: toNumeric(longitude),
     });
-  }
-
-  // NO KEY UPDATE, not UPDATE: it queues address writes for one customer but doesn't block
-  // inserts elsewhere whose foreign key points at this customer row.
-  async lockCustomer(customerId: string, tx: Tx): Promise<void> {
-    const lock = this.db.raw.sql`SELECT id FROM public.customers WHERE id = ${customerId}::uuid FOR NO KEY UPDATE`
-      .affectedCount()
-      .build();
-    await tx.execute(lock);
   }
 
   async clearDefault(customerId: string, client: DbClient = this.db): Promise<void> {

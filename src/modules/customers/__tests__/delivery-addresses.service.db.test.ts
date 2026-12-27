@@ -71,13 +71,14 @@ const defaultIdsOf = async (customerId: string): Promise<string[]> => {
 
 const setup = () => {
   const addressesRepository = new DeliveryAddressesRepository(db);
+  const customersRepository = new CustomersRepository(db);
   const service = new DeliveryAddressesService(
     db,
     addressesRepository,
-    new CustomersRepository(db),
+    customersRepository,
     new CitiesService(db, new CitiesRepository(db), {} as AuditService),
   );
-  return { service, addressesRepository };
+  return { service, addressesRepository, customersRepository };
 };
 
 const createInput = (cityId: string, isDefault = false): CreateDeliveryAddressInput => ({
@@ -98,7 +99,7 @@ const countOf = async (customerId: string): Promise<number> => {
   return rows.length;
 };
 
-const spyOnArrivals = (repository: DeliveryAddressesRepository) => {
+const spyOnArrivals = (customersRepository: CustomersRepository) => {
   const arrived = new Set<DbClient>();
   let release = (): void => undefined;
   const bothArrived = new Promise<void>((resolve) => {
@@ -114,16 +115,19 @@ const spyOnArrivals = (repository: DeliveryAddressesRepository) => {
     held = true;
     await bothArrived;
   };
-  const lockCustomer = repository.lockCustomer.bind(repository);
-  vi.spyOn(repository, "lockCustomer").mockImplementation(async (customerId: string, tx: Tx) => {
+  const lockCustomer = customersRepository.lockCustomer.bind(customersRepository);
+  vi.spyOn(customersRepository, "lockCustomer").mockImplementation(async (customerId: string, tx: Tx) => {
     arrive(tx);
     await lockCustomer(customerId, tx);
   });
   return { arrive, holdFirst };
 };
 
-const holdFirstCounterUntilBothArrive = (repository: DeliveryAddressesRepository): void => {
-  const { arrive, holdFirst } = spyOnArrivals(repository);
+const holdFirstCounterUntilBothArrive = (
+  repository: DeliveryAddressesRepository,
+  customersRepository: CustomersRepository,
+): void => {
+  const { arrive, holdFirst } = spyOnArrivals(customersRepository);
   const countOwned = repository.countOwned.bind(repository);
   vi.spyOn(repository, "countOwned").mockImplementation(async (customerId: string, client: DbClient = db) => {
     arrive(client);
@@ -133,8 +137,11 @@ const holdFirstCounterUntilBothArrive = (repository: DeliveryAddressesRepository
   });
 };
 
-const holdFirstWriterUntilBothArrive = (repository: DeliveryAddressesRepository): void => {
-  const { arrive, holdFirst } = spyOnArrivals(repository);
+const holdFirstWriterUntilBothArrive = (
+  repository: DeliveryAddressesRepository,
+  customersRepository: CustomersRepository,
+): void => {
+  const { arrive, holdFirst } = spyOnArrivals(customersRepository);
   const clearDefault = repository.clearDefault.bind(repository);
   vi.spyOn(repository, "clearDefault").mockImplementation(async (customerId: string, client: DbClient = db) => {
     arrive(client);
@@ -165,13 +172,13 @@ afterAll(async () => {
 describe("DeliveryAddressesService (database)", () => {
   describe("createOne", () => {
     it("saves only one address when two creates arrive at four", async () => {
-      const { service, addressesRepository } = setup();
+      const { service, addressesRepository, customersRepository } = setup();
       const { userId, customerId, cityId } = await createCustomerWithCity();
       await createAddress(customerId, cityId, true);
       await createAddress(customerId, cityId);
       await createAddress(customerId, cityId);
       await createAddress(customerId, cityId);
-      holdFirstCounterUntilBothArrive(addressesRepository);
+      holdFirstCounterUntilBothArrive(addressesRepository, customersRepository);
 
       const results = await Promise.allSettled([
         service.createOne(userId, createInput(cityId)),
@@ -185,9 +192,9 @@ describe("DeliveryAddressesService (database)", () => {
     });
 
     it("saves both first addresses with one default when they arrive at the same moment", async () => {
-      const { service, addressesRepository } = setup();
+      const { service, addressesRepository, customersRepository } = setup();
       const { userId, customerId, cityId } = await createCustomerWithCity();
-      holdFirstCounterUntilBothArrive(addressesRepository);
+      holdFirstCounterUntilBothArrive(addressesRepository, customersRepository);
 
       const results = await Promise.allSettled([
         service.createOne(userId, createInput(cityId)),
@@ -200,11 +207,11 @@ describe("DeliveryAddressesService (database)", () => {
     });
 
     it("keeps one default when a new default and an updated default arrive at the same moment", async () => {
-      const { service, addressesRepository } = setup();
+      const { service, addressesRepository, customersRepository } = setup();
       const { userId, customerId, cityId } = await createCustomerWithCity();
       const oldDefault = await createAddress(customerId, cityId, true);
       const other = await createAddress(customerId, cityId);
-      holdFirstWriterUntilBothArrive(addressesRepository);
+      holdFirstWriterUntilBothArrive(addressesRepository, customersRepository);
 
       const results = await Promise.allSettled([
         service.createOne(userId, createInput(cityId, true)),
@@ -232,12 +239,12 @@ describe("DeliveryAddressesService (database)", () => {
 
   describe("updateOne", () => {
     it("keeps exactly one default when two addresses are made default at the same moment", async () => {
-      const { service, addressesRepository } = setup();
+      const { service, addressesRepository, customersRepository } = setup();
       const { userId, customerId, cityId } = await createCustomerWithCity();
       const oldDefault = await createAddress(customerId, cityId, true);
       const first = await createAddress(customerId, cityId);
       const second = await createAddress(customerId, cityId);
-      holdFirstWriterUntilBothArrive(addressesRepository);
+      holdFirstWriterUntilBothArrive(addressesRepository, customersRepository);
 
       const results = await Promise.allSettled([
         service.updateOne(userId, first, { isDefault: true }),

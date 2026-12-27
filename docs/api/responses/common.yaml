@@ -127,6 +127,15 @@ ValidationError:
               code: VALIDATION_ERROR
               fields:
                 minSelection: A required group needs a minSelection of at least 1
+        cartOptionsInvalid:
+          summary: A cart option is not the dish's, or a group's minimum or maximum is not met
+          value:
+            success: false
+            message: Validation failed
+            error:
+              code: VALIDATION_ERROR
+              fields:
+                options: Choose between 1 and 1 options for Size
         invalidCurrentPassword:
           summary: The current password sent to confirm a sensitive change is wrong
           value:
@@ -307,6 +316,34 @@ Conflict:
             message: This option is in a cart or an order and can't be deleted
             error:
               code: OPTION_IN_USE
+        cartRestaurantConflict:
+          summary: The cart holds another restaurant's items and `replaceCart` is not `true`
+          value:
+            success: false
+            message: Your cart has items from another restaurant
+            error:
+              code: CART_RESTAURANT_CONFLICT
+        cartItemQuantityLimit:
+          summary: Adding would put more than 99 on one cart line
+          value:
+            success: false
+            message: A cart line can hold at most 99
+            error:
+              code: CART_ITEM_QUANTITY_LIMIT
+        cartItemLimit:
+          summary: The cart already has 50 lines and the add would start another
+          value:
+            success: false
+            message: A cart can hold at most 50 lines
+            error:
+              code: CART_ITEM_LIMIT
+        menuItemUnavailable:
+          summary: The dish is sold out, or the chosen options would price it below 0
+          value:
+            success: false
+            message: This menu item is not available right now
+            error:
+              code: MENU_ITEM_UNAVAILABLE
         offerNoLongerAvailable:
           summary: The delivery request was accepted by another driver, withdrawn or expired
           value:
@@ -521,7 +558,7 @@ NotFound:
             error:
               code: OPTION_VALUE_NOT_FOUND
         menuItemNotFound:
-          summary: No menu item with this id belongs to the authenticated restaurant
+          summary: No menu item with this id belongs to the restaurant, or customers can't see it
           value:
             success: false
             message: Menu item not found

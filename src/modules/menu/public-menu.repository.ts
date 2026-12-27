@@ -151,20 +151,34 @@ export class PublicMenuRepository {
     return { rows, totalItems };
   }
 
-  async findPublicItemById(menuItemId: string, client: DbClient = this.db): Promise<PublicMenuItemRow | null> {
-    const item = await client.orm.public.MenuItem.where({ id: menuItemId, isActive: true })
-      .where((m) =>
-        and(
-          m.category.some((c) => c.isActive.eq(true)),
-          m.restaurant.some((r) =>
-            and(
-              r.status.eq("approved"),
-              r.user.some((u) => and(u.accountStatus.eq("active"), u.deletedAt.isNull())),
-              r.branches.some((b) => b.isActive.eq(true)),
-            ),
+  private visibleItems(client: DbClient) {
+    return client.orm.public.MenuItem.where({ isActive: true }).where((m) =>
+      and(
+        m.category.some((c) => c.isActive.eq(true)),
+        m.restaurant.some((r) =>
+          and(
+            r.status.eq("approved"),
+            r.user.some((u) => and(u.accountStatus.eq("active"), u.deletedAt.isNull())),
+            r.branches.some((b) => b.isActive.eq(true)),
           ),
         ),
-      )
+      ),
+    );
+  }
+
+  async findOrderableItemIds(menuItemIds: readonly string[], client: DbClient = this.db): Promise<string[]> {
+    if (menuItemIds.length === 0) return [];
+    const items = await this.visibleItems(client)
+      .where({ isAvailable: true })
+      .where((m) => m.id.in([...menuItemIds]))
+      .select("id")
+      .all();
+    return items.map((item) => item.id);
+  }
+
+  async findPublicItemById(menuItemId: string, client: DbClient = this.db): Promise<PublicMenuItemRow | null> {
+    const item = await this.visibleItems(client)
+      .where({ id: menuItemId })
       .include("category", (category) => category.select("name"))
       .include("restaurant", (restaurant) => restaurant.select("name"))
       .first();

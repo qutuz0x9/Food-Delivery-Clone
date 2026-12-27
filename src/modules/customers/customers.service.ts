@@ -1,4 +1,4 @@
-import type { DbClient, TransactionRunner } from "../../prisma/db.js";
+import type { DbClient, TransactionRunner, Tx } from "../../prisma/db.js";
 import type { AccountsService, UserContactChanges } from "../auth/index.js";
 import { CustomerNotFoundError } from "./customers.errors.js";
 import { toCustomerProfileResponse } from "./customers.mapper.js";
@@ -69,6 +69,11 @@ export class CustomersService {
 
   async findProfileByUserId(userId: string): Promise<CustomerProfile | null> {
     return this.customersRepository.findByUserId(userId);
+  }
+
+  // For another module's writes that must run one at a time per customer.
+  async lockProfile(customerId: string, tx: Tx): Promise<void> {
+    await this.customersRepository.lockCustomer(customerId, tx);
   }
 
   async getProfile(userId: string): Promise<CustomerProfileResponse> {

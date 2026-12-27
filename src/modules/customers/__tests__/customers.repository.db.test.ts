@@ -65,6 +65,17 @@ describe("CustomersRepository (database)", () => {
     });
   });
 
+  describe("lockCustomer", () => {
+    it("locks the customer row inside a transaction without an error", async () => {
+      await withRollback(async (tx) => {
+        const userId = await createUser(tx);
+        const { id } = await repository.createProfile({ userId, firstName: "John", lastName: "Doe" }, tx);
+
+        await expect(repository.lockCustomer(id, tx)).resolves.toBeUndefined();
+      });
+    });
+  });
+
   describe("findProfileByUserId", () => {
     it("returns the profile with the user's email, phone and verification date", async () => {
       await withRollback(async (tx) => {

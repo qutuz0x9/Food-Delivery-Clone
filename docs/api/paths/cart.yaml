@@ -8,8 +8,12 @@ cart:
     description: |
       Returns the current customer's cart with its lines, their options and the subtotal. A customer
       has at most one cart and all of its items come from the same restaurant; `cart` is `null` when
-      there is none. Lines whose menu item is no longer available are flagged with `isAvailable:
-      false`.
+      there is none. Lines whose menu item is no longer available (sold out, or hidden from
+      customers) are flagged with `isAvailable: false`.
+
+      `unitPrice`, `totalPrice` and `subtotal` are the prices saved when each line was last added, and
+      checkout reads the menu again. `priceAdjustment` and the names are the menu's current ones, so
+      they can differ from the saved price after a menu change.
 
     operationId: getCart
 
@@ -58,6 +62,9 @@ cart:
       "403":
         $ref: "../responses/common.yaml#/Forbidden"
 
+      "404":
+        $ref: "../responses/common.yaml#/NotFound"
+
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"
 
@@ -103,11 +110,13 @@ cartItems:
     summary: Add an item to the cart
 
     description: |
-      Adds a menu item to the cart together with the options and note the customer chose. Only active, available items of an approved restaurant can be added (`404` or `409` otherwise). Each option must belong to the menu item, and every option group's rules must be met: the number of chosen options must be between the group's minimum and maximum, and a required group needs a choice (`400` otherwise).
+      Adds a menu item to the cart together with the options and note the customer chose. An item that customers can't see (inactive, in an inactive section, or of a restaurant that is not approved, not active or without an active branch) answers `404 MENU_ITEM_NOT_FOUND`; a sold-out item, or options that would price it below 0, answers `409 MENU_ITEM_UNAVAILABLE`. Opening hours and the minimum order are not checked here. Each option must belong to the menu item, and every option group's rules must be met: the number of chosen options must be between the group's minimum and maximum, and a required group needs a choice (`400` otherwise).
 
-      The line's unit price is the item's base price plus the price adjustment of every chosen option. If the cart already has a line with the same item, the same options and the same note, that line's quantity goes up; otherwise a new line is added, so a Large and a Regular of the same item sit on separate lines.
+      The line's unit price is the item's base price plus the price adjustment of every chosen option, computed by the server. If the cart already has a line with the same item, the same options and the same note, that line's quantity goes up and it takes the current price; otherwise a new line is added, so a Large and a Regular of the same item sit on separate lines. A line holds at most 99 (`409 CART_ITEM_QUANTITY_LIMIT`), and a cart at most 50 lines: a new line beyond that answers `409 CART_ITEM_LIMIT`, while raising an existing line still works.
 
-      A cart holds one restaurant's items. If the cart already contains another restaurant's items the call is rejected with `409` unless `replaceCart` is `true`, which discards the old cart and starts a new one.
+      A cart holds one restaurant's items. If the cart already contains another restaurant's items the call is rejected with `409 CART_RESTAURANT_CONFLICT` unless `replaceCart` is `true`, which discards the old cart and starts a new one.
+
+      Limited to 60 calls per customer in 15 minutes (`429`).
 
     operationId: addCartItem
 
@@ -207,6 +216,9 @@ cartItems:
 
       "409":
         $ref: "../responses/common.yaml#/Conflict"
+
+      "429":
+        $ref: "../responses/common.yaml#/TooManyRequests"
 
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"
