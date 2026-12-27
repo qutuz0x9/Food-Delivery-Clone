@@ -1,97 +1,63 @@
 # Review mode
 
-## Steps
+One clean pass from green code → **Done**. No 6-gate maze (`final-review`, `explain-back`, `SQL check`, `own-it`, or mandatory `/feature-test` blocking).
 
-1. **Find the feature:** from the argument, or the current feature (`progress-rules.md`, "The status of a feature"). Read its plan.
-   Its `Go:` line says which pieces are auto: for those, run the own-it check of `go.md` instead of steps 2–8. With
-   `go-auto`, the feature is approved when the 3 questions are answered and your own checks pass.
-2. **Find unfinished work:**
-   - search for `LEARN-TODO` markers whose stubs still throw (`LEARN-TODO (test, ...)` belongs to `/feature-test`)
+## Quick piece review: `/feature-build review <piece>`
 
-   Review the finished pieces, and list the unfinished ones.
-3. **Questions in `00- Questions.md`** (see `notes.md`): read every round that has answers and no verdicts yet.
-   - **Explain-back:** if its answers are still empty, say so in one line and wait for `answered` before the rest of
-     the review. Judge each answer with a callout. Mostly right → mark the foundation `explained`. Otherwise → keep it
-     `todo` (it comes back in a later feature), and explain the gaps in the review note's `## Answers explained`.
-   - **Think before you code, Check your understanding, SQL check** from earlier reviews: judge the answered ones the
-     same way. They don't block approval, and an empty one stays empty.
-4. **Run** the type check (TS), lint and the full test suite. In the note, open the Investigation with
-   **"What lint already told you"**: the lint findings in the user's pieces, and the bug each one points at (an
-   unused `tx` is a missing argument, an unused import is a missing step). This builds the habit of running lint
-   before asking for a review.
-5. **Read the user's code.** Check the recurring mistakes in `.learning/progress.md` first, then:
-   - **Correctness against the plan:** flow, status codes, error classes thrown. The code, plan section 2 and `docs/api/`
-     say the same thing; a difference in Claude's spec is fixed by Claude.
-   - **The issue** (the plan's `Issue:` line): every acceptance criterion is met.
-   - **Edge cases** from plan sections 8 and 11.
-   - **Async:** no missing `await`, no floating promises, no `try/catch` that swallows errors or hides the real one.
-   - **Transactions:** every write inside the transaction uses the transaction client, nothing slow or external runs inside (emails, HTTP calls), and failures roll back.
-   - **Prisma queries:** use unique lookups where possible, select only what's needed, don't load many rows to check one, no N+1 in loops. Prisma errors are translated where the plan said.
-   - **Zod rules:** all rules from plan section 6, with transforms where the plan asks.
-   - **Security:** no plain passwords, no password hash or other secrets in responses or logs.
-   - **Approval tests:** every one in plan section 9 exists, passes, and can fail. They are few, so green tests don't
-     prove the piece: check the errors and edge cases of sections 2 and 8 by reading the code. Don't add tests here and
-     don't list missing ones, because that is the user's work in `/feature-test`.
-   - **A written foundation:** correct, and consistent with the rest of the app.
-   - **Readability and conventions:** naming, structure, small functions, no `any` in TS.
-6. **Write the review note** in the feature's folder, named `NN- (Review) <headline>.md` (see `notes.md`), and update the feature's `00- Overview.md` (the new row, the piece statuses). Use this format inside the note's `## Review` section, and give the user its path with a short summary in chat:
-   - **Tests:** X passed, Y failed (list the failing names)
-   - **Good:** 1–3 specific things they did well.
-   - **Must fix / Should fix / Nice to have:** each item gives `file:line`, the problem as a hint or question, and why it matters. Give no corrected code; the hint ladder applies if they ask.
-   - **Verdict:** `Approved` or `Another pass needed`
-   - **Check your understanding:** one "why" question about their own code, the kind an interviewer would ask. It
-     goes in `00- Questions.md` as `## Check your understanding - <piece>`. It does not block approval.
-   - **SQL check:** pick the most interesting query the user wrote. Ask them, in `00- Questions.md` as
-     `## SQL check - <piece>`, to write the SQL they expect Prisma to run. It does not block approval.
-7. **Do not edit the user's code.** If you find a bug in Claude-owned code, fix it and say so.
-8. **Language mistakes:** when a Must fix is a JavaScript/TypeScript mistake rather than a backend one (a class
-   thrown without `new`, a missing `return`, the wrong call order, a catch that swallows errors), name its Language
-   concept from `progress-rules.md`, record it, and end the reply by offering a drill (`/feature-build drill`).
+For fast feedback right after finishing one piece:
 
-## Piece review: `/feature-build review <piece>`
+1. Run `npm run lint`, `npm run typecheck`, and the tests covering that piece.
+2. Read the piece for correctness, edge cases, async/transaction safety, query efficiency, and clean naming.
+3. Reply in chat (short):
+   - Test result + what you did well (1–2 specific things).
+   - **Must fix** (bugs, broken invariants, security/data-loss risks) and **Trade-offs / Better options** (what else you could have done and why).
+   - Give hints first on Must-fix bugs; if the user asks, talk it through directly in teammate mode.
+4. Keep going — no extra Obsidian note needed for a single piece review.
 
-A quick review of **one** piece, right after the user writes it, so a mistake is caught the same day instead of
-piling up until the end of the feature.
+---
 
-1. **Find the piece** by name in the latest `in progress` feature (e.g. `createUser`, `AppError`, `schema`).
-2. **Run** lint, the type check and only the tests that cover the piece (the To-Do note lists them).
-3. **Read the piece** with the checks of step 5 that apply to it. If the piece is a test, use `/feature-test review
-   <test>` instead.
-4. **Reply in chat, short:** tests for this piece, 1–2 things done well, Must fix / Should fix as hints or
-   questions, and `Approved` or `Another pass needed`. A question for the user to answer (Check your understanding,
-   SQL check) goes in `00- Questions.md`; the chat names it in one line.
-5. **Append it to the note** `NN- (Review) Piece Reviews.md` in the feature's folder (create it on the first piece
-   review, numbered like other review notes). One section per review: `## <date> · <piece> · <verdict>`, then the
-   same content as the chat reply. Update `00- Overview.md` (the piece's status).
-6. **Progress:** an approved piece counts like an approval in a full review (see `progress-rules.md`).
+## Full feature review: `/feature-build review`
 
-## SQL check (after the user answers in `00- Questions.md`)
+1. **Find the feature** from the argument or the newest `in progress` row in `.learning/progress.md`. Check for leftover `LEARN-TODO` markers.
+2. **Run all checks:**
+   - `npm run lint`
+   - `npm run typecheck`
+   - `npm run build`
+   - `npm run lint:api` (if spec changed)
+   - `npm test`
+   - `npm run test:db -- <feature test files>` (if `db-test` is up; otherwise tell the user honestly it didn't run)
+3. **Read the user's code carefully** (and verify AI-owned code matches it):
+   - **Correctness & contract:** flow, status codes, error codes, and `docs/api/` all agree.
+   - **Cross-module & invariants:** stored totals updated, other modules called through `index.ts` (never another module's repository), empty reads handled cleanly.
+   - **Async & transactions:** no missing `await`, no swallowed errors, every write inside a transaction uses `tx`, nothing external inside `tx`.
+   - **Queries & scale:** unique lookups where possible, no N+1 in loops, select only needed columns, DB errors translated where needed.
+   - **Security:** no secrets in responses/logs, server never trusts client prices/owners/roles.
+   - **Clean code:** clear names, small functions, no noisy comments.
+4. **Break-check** in a temporary copy (`stack.md`, "Temporary copy"): break each key rule/error line of the feature and confirm at least one test fails on its assertion. If a test stays green when a rule is broken, flag it (or fix AI's test). Delete the copy afterwards.
+5. **Security review** (when touching auth, tokens, passwords, payments, orders, money, admin actions, or personal data): launch `security-reviewer` on the feature's files, write `04- (Security) <Feature>.md` in the vault folder, fix Priority 1 findings in AI code (or flag them for the user's code), and log Priority 2/Low items to `00- Security Priorities.md`.
 
-- **Show the real SQL:**
-  - If `db-test` is up, run a tiny temporary script in the scratchpad that builds its own client with a query-log
-    middleware (the `prisma-8` skill, `references/runtime.md`, "Custom middleware") and calls the query, then delete it.
-  - Otherwise, show the SQL Prisma would generate and say it's approximate.
-- **Compare it with the user's SQL:**
-  - what matches
-  - what Prisma does differently and why (`LIMIT`, parameters like `$1`, quoted names, the selected columns, separate queries for `include`)
-  - whether an index supports this query
+### If there are Must-Fix items
 
-## When approved
+Reply in chat (short, direct, no score):
 
-1. **Tests:** suggest `/feature-test map` in one line, on the same branch. It comes before `final-review` and the PR.
-   If the user skips it, follow "Skipping" in `../feature-test/review.md`.
-2. **Final review:** after the tests, suggest `/feature-build final-review` in one line. It is required before `done`
-   (`progress-rules.md`, "When a feature is `done`") and comes before the PR.
-3. **Commit and PR:** the user writes the commit messages (Conventional Commits, e.g. `feat(auth): register customer`)
-   and the PR (what, why, how it was tested, risks, `Closes #N`), and merges it.
-   - Don't commit, push or merge for them unless they ask.
-   - Don't review the text here. After the merge, suggest `/feature-build git-review`, which reviews the commits, the
-     PR and the squash commit in full.
-4. **Progress:** update `.learning/progress.md` following `progress-rules.md`:
-   - concept counts and stages
-   - refresher result
-   - foundation status
-   - recurring mistakes
-   - the feature's phase: `pieces approved` (`progress-rules.md`, "The status of a feature"); never `done` here
-5. **Cleanup:** offer to remove the `LEARN-TODO` markers, keeping the user's code.
-6. **What changed:** tell the user in one or two lines what changed in their progress. Examples: "`find by unique field` moved to Unguided", "Next feature includes a refresher".
+- **Checks:** real results of lint, typecheck, tests, and break-check.
+- **What's strong:** 1–3 specific strengths.
+- **Must fix:** each item with `file:line`, what breaks at runtime, and a sharp hint (or teammate discussion if they ask).
+- **Trade-offs / Worth knowing:** 1–2 alternative approaches worth thinking about (optional, never blocking).
+- Never edit the user's code unless they ask; fix any bug found in AI-owned code and say so.
+
+### When everything is clean (Approved → Done!)
+
+1. **Remove `LEARN-TODO` markers** (offer or remove cleanly if approved, keeping all user code intact).
+2. **Update Obsidian notes** (`notes.md` — keep total folder ≤ 5 short pages):
+   - Update `03- Decisions & Trade-Offs.md` with the final trade-offs, test results, security summary, and draft commit/PR message.
+   - If the feature introduced a **genuinely new** critical engineering concept (locking, idempotency, state machine, scale/indexing), write 1 short `Explanations/` note (~60–100 lines max). Skip if already covered.
+3. **Update `.learning/progress.md`** (`progress-rules.md`):
+   - Mark the feature `done (PR pending) · designed + coded`.
+   - Update **Active Focus** / **Mastered** honestly (graduate any focus item the user nailed here!).
+4. **Optional CV Log:** if this was a rich feature with real systems work, offer in one line to update `/cv-log` after merge (never block on it).
+5. **Report briefly in chat:**
+   - All green check counts.
+   - **2-Minute Trade-Off Walkthrough** of the AI-written parts (why X over Y on the 2–3 non-obvious choices) so the user owns 100% of the PR.
+   - Note paths + draft commit message & PR summary.
+   - "Ready to commit and open the PR!"
