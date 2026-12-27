@@ -56,7 +56,7 @@ export class DeliveryAddressesService {
 
     const created = await this.db.transaction(async (tx) => {
       // Before the count: two creates at once would both count 4 and save a 6th address.
-      await this.addressesRepository.lockCustomer(customerId, tx);
+      await this.customersRepository.lockCustomer(customerId, tx);
       const count = await this.addressesRepository.countOwned(customerId, tx);
       if (count >= MAX_ADDRESSES_PER_CUSTOMER) throw new DeliveryAddressLimitError(MAX_ADDRESSES_PER_CUSTOMER);
 
@@ -89,7 +89,7 @@ export class DeliveryAddressesService {
 
     const updated = await this.db.transaction(async (tx) => {
       if (input.isDefault === true) {
-        await this.addressesRepository.lockCustomer(customerId, tx);
+        await this.customersRepository.lockCustomer(customerId, tx);
         await this.addressesRepository.clearDefault(customerId, tx);
       }
       const count = await this.addressesRepository.updateOwned(customerId, addressId, toChanges(input), tx);

@@ -1,4 +1,5 @@
 import { toPagination, type Page } from "../../common/pagination.js";
+import { publicFileUrlOrNull } from "../../common/storage/public-file-url.js";
 import { RestaurantNotFoundError } from "../restaurants/restaurants.errors.js";
 import type { MenuItemsRepository } from "./menu-items.repository.js";
 import { MenuItemNotFoundError } from "./menu.errors.js";
@@ -10,6 +11,7 @@ import {
 } from "./menu.mapper.js";
 import type {
   MenuItemRow,
+  OrderedMenuItem,
   PublicMenuItemDetailResponse,
   PublicMenuItemSearchResultResponse,
   PublicRestaurantMenuResponse,
@@ -80,6 +82,17 @@ export class PublicMenuService {
       items: rows.map((row) => toPublicMenuItemSearchResult(row, images.get(row.id) ?? null)),
       pagination: toPagination({ page, limit }, totalItems),
     };
+  }
+
+  // Cart lines outlive the dish: a sold-out or hidden one is still described, and flagged.
+  async describeItems(menuItemIds: readonly string[]): Promise<Map<string, OrderedMenuItem>> {
+    const ids = [...new Set(menuItemIds)];
+    const images = firstImageByItem(await this.itemsRepository.findImages(ids));
+    const orderable = new Set(await this.publicMenuRepository.findOrderableItemIds(ids));
+
+    return new Map(
+      ids.map((id) => [id, { imageUrl: publicFileUrlOrNull(images.get(id) ?? null), isOrderable: orderable.has(id) }]),
+    );
   }
 
   async getMenuItem(menuItemId: string): Promise<PublicMenuItemDetailResponse> {

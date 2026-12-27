@@ -25,9 +25,8 @@ import { buildPublicMenuItemsRouter, buildPublicRestaurantMenuRouter } from "./r
 
 const categoriesRepository = new MenuCategoriesRepository(db);
 const itemsRepository = new MenuItemsRepository(db);
-const publicMenuController = new PublicMenuController(
-  new PublicMenuService(new PublicMenuRepository(db), itemsRepository),
-);
+export const publicMenuService = new PublicMenuService(new PublicMenuRepository(db), itemsRepository);
+const publicMenuController = new PublicMenuController(publicMenuService);
 
 export const menuCategoriesRouter = buildMenuCategoriesRouter(
   new MenuCategoryController(new MenuCategoriesService(categoriesRepository, restaurantsService)),

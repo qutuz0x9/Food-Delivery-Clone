@@ -215,3 +215,8 @@ export interface PublicMenuItemDetailResponse {
   readonly images: readonly string[];
   readonly optionGroups: readonly MenuItemOptionGroupResponse[];
 }
+
+export interface OrderedMenuItem {
+  readonly imageUrl: string | null;
+  readonly isOrderable: boolean;
+}

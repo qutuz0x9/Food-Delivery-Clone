@@ -114,12 +114,11 @@ const setup = ({
       findAllOwned,
       countOwned,
       create,
-      lockCustomer,
       clearDefault,
       updateOwned,
       deleteOwned,
     } as unknown as DeliveryAddressesRepository,
-    { findByUserId } as unknown as CustomersRepository,
+    { findByUserId, lockCustomer } as unknown as CustomersRepository,
     { isActive } as unknown as CitiesService,
   );
   return {

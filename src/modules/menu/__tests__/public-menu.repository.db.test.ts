@@ -310,4 +310,37 @@ describe("PublicMenuRepository (database)", () => {
       });
     });
   });
+
+  describe("findOrderableItemIds", () => {
+    it("returns only the asked items that a customer can order now", async () => {
+      await withRollback(async (tx) => {
+        const cityId = await createCity(tx);
+        const restaurantId = await createRestaurant(tx, cityId);
+        const pendingId = await createRestaurant(tx, cityId, { status: "pending" });
+        const categoryId = await createCategory(tx, restaurantId);
+        const hiddenCategoryId = await createCategory(tx, restaurantId, { isActive: false });
+        const pendingCategoryId = await createCategory(tx, pendingId);
+        const orderable = await createItem(tx, restaurantId, categoryId);
+        const notAsked = await createItem(tx, restaurantId, categoryId);
+        const soldOut = await createItem(tx, restaurantId, categoryId, { isAvailable: false });
+        const removed = await createItem(tx, restaurantId, categoryId, { isActive: false });
+        const hiddenSection = await createItem(tx, restaurantId, hiddenCategoryId);
+        const notApproved = await createItem(tx, pendingId, pendingCategoryId);
+
+        const ids = await repository.findOrderableItemIds(
+          [orderable, soldOut, removed, hiddenSection, notApproved],
+          tx,
+        );
+
+        expect(ids).toStrictEqual([orderable]);
+        expect(ids).not.toContain(notAsked);
+      });
+    });
+
+    it("returns an empty list for no ids", async () => {
+      await withRollback(async (tx) => {
+        expect(await repository.findOrderableItemIds([], tx)).toStrictEqual([]);
+      });
+    });
+  });
 });

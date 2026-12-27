@@ -3,6 +3,7 @@ import { requireRole } from "./middlewares/require-role.js";
 import { adminRouter } from "./modules/admins/admins.module.js";
 import { authRouter, restaurantAuthRouter } from "./modules/auth/auth.module.js";
 import { authenticate, ROLE_NAMES } from "./modules/auth/index.js";
+import { cartRouter } from "./modules/cart/cart.module.js";
 import { adminCitiesRouter, citiesRouter } from "./modules/cities/cities.module.js";
 import { customersRouter } from "./modules/customers/customers.module.js";
 import {
@@ -58,6 +59,7 @@ apiRouter.use("/restaurants", publicRestaurantsRouter);
 apiRouter.use("/menu-items", publicMenuItemsRouter);
 // Guarded here, not in the customers module: auth.module imports customers, so the reverse import would be circular.
 apiRouter.use("/customers", authenticate, requireRole(ROLE_NAMES.customer), customersRouter);
+apiRouter.use("/cart", authenticate, requireRole(ROLE_NAMES.customer), cartRouter);
 apiRouter.use("/driver", authenticate, requireRole(ROLE_NAMES.driver), driversRouter, driverFilesRouter);
 apiRouter.use("/admin/me", authenticate, requireRole(ROLE_NAMES.admin), adminRouter);
 apiRouter.use("/admin/cities", authenticate, requireRole(ROLE_NAMES.admin), adminCitiesRouter);
