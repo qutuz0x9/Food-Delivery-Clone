@@ -91,14 +91,7 @@ export class CartRepository {
         totalPrice: toMoney(line.unitPriceInCents * line.quantity),
         specialInstructions: line.specialInstructions,
       });
-      for (const option of line.options) {
-        await client.orm.public.ShoppingCartItemOption.create({
-          id: randomUUID(),
-          shoppingCartItemId: id,
-          optionGroupId: option.optionGroupId,
-          optionValueId: option.optionValueId,
-        });
-      }
+      await this.insertOptions(id, line.options, client);
     } catch (error) {
       throw translateInsertError(error);
     }
@@ -112,6 +105,26 @@ export class CartRepository {
     });
   }
 
+  async replaceLine(lineId: string, line: NewCartLine, client: DbClient = this.db): Promise<void> {
+    try {
+      await client.orm.public.ShoppingCartItem.where({ id: lineId }).updateAndCount({
+        quantity: line.quantity,
+        unitPrice: toMoney(line.unitPriceInCents),
+        totalPrice: toMoney(line.unitPriceInCents * line.quantity),
+        specialInstructions: line.specialInstructions,
+      });
+      await this.deleteOptions([lineId], client);
+      await this.insertOptions(lineId, line.options, client);
+    } catch (error) {
+      throw translateInsertError(error);
+    }
+  }
+
+  async deleteLine(lineId: string, client: DbClient = this.db): Promise<void> {
+    await this.deleteOptions([lineId], client);
+    await client.orm.public.ShoppingCartItem.where({ id: lineId }).deleteAndCount();
+  }
+
   async updateSubtotal(cartId: string, subtotalInCents: number, client: DbClient = this.db): Promise<void> {
     await client.orm.public.ShoppingCart.where({ id: cartId }).updateAndCount({
       subtotal: toMoney(subtotalInCents),
@@ -122,13 +135,29 @@ export class CartRepository {
   // Options, then lines, then the cart: every foreign key is RESTRICT.
   async deleteCart(cartId: string, client: DbClient = this.db): Promise<void> {
     const lines = await client.orm.public.ShoppingCartItem.where({ shoppingCartId: cartId }).select("id").all();
-    const lineIds = lines.map((line) => line.id);
-    if (lineIds.length > 0) {
-      await client.orm.public.ShoppingCartItemOption.where((option) =>
-        option.shoppingCartItemId.in(lineIds),
-      ).deleteAndCount();
-    }
+    await this.deleteOptions(
+      lines.map((line) => line.id),
+      client,
+    );
     await client.orm.public.ShoppingCartItem.where({ shoppingCartId: cartId }).deleteAndCount();
     await client.orm.public.ShoppingCart.where({ id: cartId }).deleteAndCount();
+  }
+
+  private async insertOptions(lineId: string, options: NewCartLine["options"], client: DbClient): Promise<void> {
+    for (const option of options) {
+      await client.orm.public.ShoppingCartItemOption.create({
+        id: randomUUID(),
+        shoppingCartItemId: lineId,
+        optionGroupId: option.optionGroupId,
+        optionValueId: option.optionValueId,
+      });
+    }
+  }
+
+  private async deleteOptions(lineIds: readonly string[], client: DbClient): Promise<void> {
+    if (lineIds.length === 0) return;
+    await client.orm.public.ShoppingCartItemOption.where((option) =>
+      option.shoppingCartItemId.in([...lineIds]),
+    ).deleteAndCount();
   }
 }

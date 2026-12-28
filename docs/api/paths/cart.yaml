@@ -11,8 +11,8 @@ cart:
       there is none. Lines whose menu item is no longer available (sold out, or hidden from
       customers) are flagged with `isAvailable: false`.
 
-      `unitPrice`, `totalPrice` and `subtotal` are the prices saved when each line was last added, and
-      checkout reads the menu again. `priceAdjustment` and the names are the menu's current ones, so
+      `unitPrice`, `totalPrice` and `subtotal` are the prices saved when each line was last added or
+      changed, and checkout reads the menu again. `priceAdjustment` and the names are the menu's current ones, so
       they can differ from the saved price after a menu change.
 
     operationId: getCart
@@ -74,7 +74,10 @@ cart:
 
     summary: Clear the cart
 
-    description: Deletes the cart with all its lines and their options.
+    description: |
+      Deletes the cart with all its lines and their options. Succeeds when there is no cart too.
+
+      Changing, removing and clearing share a limit of 120 calls per customer in 15 minutes (`429`).
 
     operationId: clearCart
 
@@ -98,6 +101,12 @@ cart:
 
       "403":
         $ref: "../responses/common.yaml#/Forbidden"
+
+      "404":
+        $ref: "../responses/common.yaml#/NotFound"
+
+      "429":
+        $ref: "../responses/common.yaml#/TooManyRequests"
 
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"
@@ -247,6 +256,18 @@ cartItem:
       met: the number of chosen options must be between the group's minimum and maximum, and a
       required group needs a choice (`400` otherwise).
 
+      Every change prices the line again at the menu's current prices, so a sold-out item answers
+      `409 MENU_ITEM_UNAVAILABLE` and a hidden one `404 MENU_ITEM_NOT_FOUND`; the line can still be
+      removed. A line that is not in the caller's cart answers `404 CART_ITEM_NOT_FOUND`. The options
+      are checked on every change, so if the item's option rules changed after it was added, changing
+      only the quantity or note answers `400` until valid `options` are sent.
+
+      If the change makes the line identical to another one (same item, options and note), the two
+      are joined: the changed line keeps its id with the summed quantity and the other is removed.
+      A sum over 99 answers `409 CART_ITEM_QUANTITY_LIMIT` and nothing changes.
+
+      Changing, removing and clearing share a limit of 120 calls per customer in 15 minutes (`429`).
+
     operationId: updateCartItem
 
     security:
@@ -260,9 +281,19 @@ cartItem:
             $ref: "../schemas/cart.yaml#/UpdateCartItemRequest"
           examples:
             valid:
-              summary: Valid request
+              summary: Change the quantity
               value:
                 quantity: 3
+            changeNote:
+              summary: Change the note (`null` removes it)
+              value:
+                specialInstructions: Extra spicy
+            changeOptions:
+              summary: Replace the chosen options
+              value:
+                options:
+                  - optionGroupId: 56658202-efc2-556c-97f7-bd7b0ad03a99
+                    optionValueId: 205313e7-080a-56ba-ae8f-17b29d6058cb
             emptyBody:
               summary: Empty body (400)
               value: {}
@@ -319,6 +350,12 @@ cartItem:
       "404":
         $ref: "../responses/common.yaml#/NotFound"
 
+      "409":
+        $ref: "../responses/common.yaml#/Conflict"
+
+      "429":
+        $ref: "../responses/common.yaml#/TooManyRequests"
+
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"
 
@@ -328,7 +365,11 @@ cartItem:
 
     summary: Remove a line from the cart
 
-    description: Removes one line with its options. Removing the last line deletes the cart.
+    description: |
+      Removes one line with its options. Removing the last line deletes the cart. A line that is not
+      in the caller's cart answers `404 CART_ITEM_NOT_FOUND`.
+
+      Changing, removing and clearing share a limit of 120 calls per customer in 15 minutes (`429`).
 
     operationId: removeCartItem
 
@@ -371,6 +412,9 @@ cartItem:
                   subtotal: 170
                   updatedAt: "2024-10-05T18:20:00.000Z"
 
+      "400":
+        $ref: "../responses/common.yaml#/ValidationError"
+
       "401":
         $ref: "../responses/common.yaml#/Unauthorized"
 
@@ -379,6 +423,9 @@ cartItem:
 
       "404":
         $ref: "../responses/common.yaml#/NotFound"
+
+      "429":
+        $ref: "../responses/common.yaml#/TooManyRequests"
 
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"

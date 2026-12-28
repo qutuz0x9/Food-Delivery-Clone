@@ -6,6 +6,7 @@ import type { OrderedMenuItem, PublicMenuItemDetailResponse, PublicMenuService }
 import { MenuItemNotFoundError } from "../../menu/menu.errors.js";
 import {
   CartItemLimitError,
+  CartItemNotFoundError,
   CartItemQuantityLimitError,
   CartOptionsError,
   CartRestaurantConflictError,
@@ -108,7 +109,8 @@ const setup = ({
 
   let currentCart = cart;
   const findCart = vi.fn(async (_customerId: string, _client?: DbClient) => currentCart);
-  const findLines = vi.fn(async (_cartId: string, _client?: DbClient) => lines);
+  let currentLines = lines;
+  const findLines = vi.fn(async (_cartId: string, _client?: DbClient) => currentLines);
   const findLineOptions = vi.fn(async (_lineIds: readonly string[], _client?: DbClient) => options);
   const createCart = vi.fn(async (_customerId: string, restaurantId: string, _client?: DbClient) => {
     currentCart = cartRow(restaurantId);
@@ -116,6 +118,10 @@ const setup = ({
   });
   const insertLine = vi.fn(async (_cartId: string, _line: NewCartLine, _client?: DbClient) => undefined);
   const updateLine = vi.fn(async (_lineId: string, _quantity: number, _cents: number, _client?: DbClient) => undefined);
+  const replaceLine = vi.fn(async (_lineId: string, _line: NewCartLine, _client?: DbClient) => undefined);
+  const deleteLine = vi.fn(async (lineId: string, _client?: DbClient) => {
+    currentLines = currentLines.filter((line) => line.id !== lineId);
+  });
   const updateSubtotal = vi.fn(async (_cartId: string, _cents: number, _client?: DbClient) => undefined);
   const deleteCart = vi.fn(async (_cartId: string, _client?: DbClient) => {
     currentCart = null;
@@ -135,6 +141,8 @@ const setup = ({
       createCart,
       insertLine,
       updateLine,
+      replaceLine,
+      deleteLine,
       updateSubtotal,
       deleteCart,
     } as unknown as CartRepository,
@@ -154,6 +162,8 @@ const setup = ({
     createCart,
     insertLine,
     updateLine,
+    replaceLine,
+    deleteLine,
     updateSubtotal,
     deleteCart,
   };
@@ -360,6 +370,195 @@ describe("CartService", () => {
 
       await expect(service.addItem(USER_ID, input({ options: [] }))).rejects.toThrow(CartOptionsError);
       expect(db.transaction).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("updateItem", () => {
+    const sizeGroup = {
+      id: "size",
+      name: "Size",
+      minSelection: 1,
+      maxSelection: 1,
+      isRequired: true,
+      values: [
+        { id: "large", name: "Large", priceAdjustment: 20, displayOrder: 0 },
+        { id: "regular", name: "Regular", priceAdjustment: 0, displayOrder: 1 },
+      ],
+    };
+    const large = { optionGroupId: "size", optionValueId: "large" };
+    const regularRow = { ...optionRow, id: "line-option-2", shoppingCartItemId: "line-2", optionValueId: "regular" };
+
+    it("locks the customer, then saves the new quantity at today's price", async () => {
+      const { service, tx, lockProfile, replaceLine, deleteLine, updateSubtotal } = setup({
+        item: menuItem({ basePrice: 160 }),
+      });
+
+      await service.updateItem(USER_ID, "line-1", { quantity: 3 });
+
+      expect(lockProfile).toHaveBeenCalledExactlyOnceWith(CUSTOMER_ID, tx);
+      expect(replaceLine).toHaveBeenCalledExactlyOnceWith(
+        "line-1",
+        expect.objectContaining({ quantity: 3, unitPriceInCents: 18_000 }),
+        tx,
+      );
+      expect(deleteLine).not.toHaveBeenCalled();
+      expect(updateSubtotal).toHaveBeenCalledExactlyOnceWith("cart-1", expect.any(Number), tx);
+    });
+
+    it("clears the note when null is sent", async () => {
+      const { service, replaceLine } = setup({ lines: [lineRow({ specialInstructions: "No onions" })] });
+
+      await service.updateItem(USER_ID, "line-1", { specialInstructions: null });
+
+      expect(replaceLine).toHaveBeenCalledExactlyOnceWith(
+        "line-1",
+        expect.objectContaining({ specialInstructions: null, quantity: 2, options: [large] }),
+        expect.anything(),
+      );
+    });
+
+    it("joins a twin: the edited line keeps its id and the other one is removed", async () => {
+      const { service, tx, replaceLine, deleteLine } = setup({
+        item: menuItem({ optionGroups: [sizeGroup] }),
+        lines: [lineRow(), lineRow({ id: "line-2", quantity: 1 })],
+        options: [optionRow, regularRow],
+      });
+
+      await service.updateItem(USER_ID, "line-2", { options: [large] });
+
+      expect(deleteLine).toHaveBeenCalledExactlyOnceWith("line-1", tx);
+      expect(replaceLine).toHaveBeenCalledExactlyOnceWith(
+        "line-2",
+        expect.objectContaining({ quantity: 3, options: [large] }),
+        tx,
+      );
+    });
+
+    it("throws CartOptionsError and saves nothing when the dish now requires another choice", async () => {
+      const bread = { ...sizeGroup, id: "bread", name: "Bread" };
+      const { service, replaceLine } = setup({ item: menuItem({ optionGroups: [sizeGroup, bread] }) });
+
+      await expect(service.updateItem(USER_ID, "line-1", { quantity: 1 })).rejects.toThrow(CartOptionsError);
+      expect(replaceLine).not.toHaveBeenCalled();
+    });
+
+    const twins = (first: number, second: number) => ({
+      lines: [
+        lineRow({ quantity: first }),
+        lineRow({ id: "line-2", quantity: second, specialInstructions: "No onions" }),
+      ],
+      options: [optionRow, { ...optionRow, id: "line-option-2", shoppingCartItemId: "line-2" }],
+    });
+
+    it("throws CartItemQuantityLimitError and changes nothing when twins would pass 99", async () => {
+      const { service, replaceLine, deleteLine, updateSubtotal } = setup(twins(60, 40));
+
+      await expect(service.updateItem(USER_ID, "line-2", { specialInstructions: null })).rejects.toThrow(
+        CartItemQuantityLimitError,
+      );
+      expect(deleteLine).not.toHaveBeenCalled();
+      expect(replaceLine).not.toHaveBeenCalled();
+      expect(updateSubtotal).not.toHaveBeenCalled();
+    });
+
+    it("joins twins that add up to exactly 99", async () => {
+      const { service, replaceLine } = setup(twins(59, 40));
+
+      await service.updateItem(USER_ID, "line-2", { specialInstructions: null });
+
+      expect(replaceLine).toHaveBeenCalledExactlyOnceWith(
+        "line-2",
+        expect.objectContaining({ quantity: 99 }),
+        expect.anything(),
+      );
+    });
+
+    it("keeps the note and options when only the quantity is sent", async () => {
+      const { service, tx, replaceLine } = setup({ lines: [lineRow({ specialInstructions: "No onions" })] });
+
+      await service.updateItem(USER_ID, "line-1", { quantity: 5 });
+
+      expect(replaceLine).toHaveBeenCalledExactlyOnceWith(
+        "line-1",
+        { menuItemId: "grill", quantity: 5, unitPriceInCents: 17_000, specialInstructions: "No onions", options: [large] },
+        tx,
+      );
+    });
+
+    it.each([
+      ["the line is not in the cart", {}],
+      ["there is no cart", { cart: null }],
+    ])("throws CartItemNotFoundError when %s", async (_case, options) => {
+      const { service, db, getMenuItem } = setup(options);
+
+      await expect(service.updateItem(USER_ID, "line-9", { quantity: 1 })).rejects.toThrow(CartItemNotFoundError);
+      expect(getMenuItem).not.toHaveBeenCalled();
+      expect(db.transaction).not.toHaveBeenCalled();
+    });
+
+    it("throws MenuItemUnavailableError for a sold-out dish and starts no transaction", async () => {
+      const { service, db } = setup({ item: menuItem({ isAvailable: false }) });
+
+      await expect(service.updateItem(USER_ID, "line-1", { quantity: 1 })).rejects.toThrow(MenuItemUnavailableError);
+      expect(db.transaction).not.toHaveBeenCalled();
+    });
+
+    it("passes on MenuItemNotFoundError for a hidden dish and starts no transaction", async () => {
+      const { service, db, getMenuItem } = setup();
+      getMenuItem.mockRejectedValueOnce(new MenuItemNotFoundError());
+
+      await expect(service.updateItem(USER_ID, "line-1", { quantity: 1 })).rejects.toThrow(MenuItemNotFoundError);
+      expect(db.transaction).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("removeItem", () => {
+    it("removes one line and saves the subtotal of the rest, without asking if the dish is orderable", async () => {
+      const { service, tx, lockProfile, getMenuItem, deleteLine, deleteCart, updateSubtotal } = setup({
+        lines: [lineRow(), lineRow({ id: "line-2", totalPrice: "170.00" as never })],
+      });
+
+      const cart = await service.removeItem(USER_ID, "line-1");
+
+      expect(lockProfile).toHaveBeenCalledExactlyOnceWith(CUSTOMER_ID, tx);
+      expect(deleteLine).toHaveBeenCalledExactlyOnceWith("line-1", tx);
+      expect(updateSubtotal).toHaveBeenCalledExactlyOnceWith("cart-1", 17_000, tx);
+      expect(deleteCart).not.toHaveBeenCalled();
+      expect(getMenuItem).not.toHaveBeenCalled();
+      expect(cart?.items.map((item) => item.id)).toStrictEqual(["line-2"]);
+    });
+
+    it("deletes the cart with its last line and returns null", async () => {
+      const { service, tx, deleteCart } = setup();
+
+      expect(await service.removeItem(USER_ID, "line-1")).toBeNull();
+      expect(deleteCart).toHaveBeenCalledExactlyOnceWith("cart-1", tx);
+    });
+
+    it("throws CartItemNotFoundError and deletes nothing for a line that is not in the cart", async () => {
+      const { service, deleteLine, deleteCart } = setup();
+
+      await expect(service.removeItem(USER_ID, "line-9")).rejects.toThrow(CartItemNotFoundError);
+      expect(deleteLine).not.toHaveBeenCalled();
+      expect(deleteCart).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("clearCart", () => {
+    it("locks the customer and deletes the cart", async () => {
+      const { service, tx, lockProfile, deleteCart } = setup();
+
+      await service.clearCart(USER_ID);
+
+      expect(lockProfile).toHaveBeenCalledExactlyOnceWith(CUSTOMER_ID, tx);
+      expect(deleteCart).toHaveBeenCalledExactlyOnceWith("cart-1", tx);
+    });
+
+    it("succeeds and deletes nothing when there is no cart", async () => {
+      const { service, deleteCart } = setup({ cart: null });
+
+      await expect(service.clearCart(USER_ID)).resolves.toBeUndefined();
+      expect(deleteCart).not.toHaveBeenCalled();
     });
   });
 });

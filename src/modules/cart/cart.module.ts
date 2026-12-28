@@ -9,14 +9,16 @@ import { buildCartRouter } from "./cart.routes.js";
 import { CartService } from "./cart.service.js";
 
 // Runs after authenticate (mounted in routes.ts), so every request has req.auth.
-// Every add waits for the same customer row lock, and each waiting request holds a database connection.
-const addItemLimiter = createRateLimiter({
-  windowMs: 15 * 60 * 1000,
-  limit: 60,
-  keyOf: (req: Request): string => req.auth?.userId ?? "unauthenticated",
-});
+// Every cart write waits for the same customer row lock, and each waiting request holds a database connection.
+const perCustomerLimiter = (limit: number) =>
+  createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    limit,
+    keyOf: (req: Request): string => req.auth?.userId ?? "unauthenticated",
+  });
 
 export const cartRouter = buildCartRouter(
   new CartController(new CartService(db, new CartRepository(db), customersService, publicMenuService)),
-  addItemLimiter,
+  perCustomerLimiter(60),
+  perCustomerLimiter(120),
 );
