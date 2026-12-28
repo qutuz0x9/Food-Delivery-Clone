@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { driverParamsSchema, updateDriverProfileSchema, updateDriverStatusSchema } from "../drivers.validation.js";
+import {
+  driverParamsSchema,
+  updateDriverProfileSchema,
+  updateDriverStatusSchema,
+  updateVehicleSchema,
+} from "../drivers.validation.js";
 
 const failedFields = (body: unknown): string[] => {
   const result = updateDriverProfileSchema.safeParse(body);
@@ -133,4 +138,25 @@ describe("driverParamsSchema", () => {
     expect(driverParamsSchema.safeParse({ driverId: "e035c191-7d58-42be-9f78-c9a9351192dd" }).success).toBe(true);
     expect(driverParamsSchema.safeParse({ driverId: "driver-1" }).error?.issues[0]?.path).toEqual(["driverId"]);
   });
+});
+
+describe("updateVehicleSchema", () => {
+  it.each([
+    [{ color: "  Black  " }, { color: "Black" }],
+    [{ color: null }, { color: null }],
+    [{ plateNumber: "XY 1", isActive: true, driverId: "other" }, { plateNumber: "XY 1" }],
+  ])("keeps only what was sent in %j", (body, expected) => {
+    expect(updateVehicleSchema.parse(body)).toStrictEqual(expected);
+  });
+
+  it.each([
+    {}, { isActive: false }, { brand: null }, { brand: "" }, { color: "a".repeat(51) }, { manufactureYear: 1899 },
+    { plateNumber: "ABC\u200b1234" }, { brand: "K\u0000" }, { model: "Ri\no" }, { color: "Red\u202e" },
+    { insuranceExpiryDate: "0000-01-01" },
+  ])(
+    "rejects %j",
+    (body) => {
+      expect(updateVehicleSchema.safeParse(body).success).toBe(false);
+    },
+  );
 });

@@ -218,6 +218,13 @@ Conflict:
             message: The working city can't change while a delivery is in progress
             error:
               code: DRIVER_BUSY
+        driverVehicleBusy:
+          summary: A vehicle can't change while a delivery is in progress
+          value:
+            success: false
+            message: Vehicles can't change while a delivery is in progress
+            error:
+              code: DRIVER_BUSY
         cityAlreadyExists:
           summary: A city with this name already exists in this country (compared without case)
           value:
@@ -529,6 +536,13 @@ NotFound:
             message: Driver profile not found
             error:
               code: DRIVER_NOT_FOUND
+        driverVehicleNotFound:
+          summary: No vehicle with this id belongs to the driver
+          value:
+            success: false
+            message: Vehicle not found
+            error:
+              code: DRIVER_VEHICLE_NOT_FOUND
         driverDocumentNotFound:
           summary: No document with this id belongs to the driver
           value:

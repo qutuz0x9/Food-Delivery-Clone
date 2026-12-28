@@ -896,8 +896,8 @@ driverVehicles:
     summary: List own vehicles
 
     description: |
-      Returns every vehicle the driver has registered. Exactly one is active; inactive vehicles are
-      kept as history.
+      Returns every vehicle the driver has registered: the active one first, then the history, newest
+      first. At most one is active.
 
     operationId: listDriverVehicles
 
@@ -943,6 +943,9 @@ driverVehicles:
       "403":
         $ref: "../responses/common.yaml#/Forbidden"
 
+      "404":
+        $ref: "../responses/common.yaml#/NotFound"
+
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"
 
@@ -953,9 +956,17 @@ driverVehicles:
     summary: Replace the active vehicle
 
     description: |
-      Registers a new vehicle and makes it the driver's active one. The previously active vehicle is
-      kept as an inactive record, because a driver has at most one active vehicle. The plate number
-      must be unique across all vehicles (`409` otherwise).
+      Registers the vehicle the driver uses now and makes it the active one. The previously active
+      vehicle is kept as an inactive record, because a driver has at most one active vehicle. Both
+      changes happen together or not at all.
+
+      If the plate number is one of the driver's own earlier vehicles, that record becomes active
+      again with the sent details (optional fields not sent are cleared) instead of a new one being
+      added. A plate on another driver's vehicle answers `409 VALUE_ALREADY_IN_USE`. While a
+      delivery is in progress the call answers `409 DRIVER_BUSY`. Invisible and control characters
+      in text fields are rejected (`400`).
+
+      Adding and updating vehicles share a limit of 20 calls per driver in 15 minutes (`429`).
 
     operationId: createDriverVehicle
 
@@ -1054,8 +1065,14 @@ driverVehicles:
       "403":
         $ref: "../responses/common.yaml#/Forbidden"
 
+      "404":
+        $ref: "../responses/common.yaml#/NotFound"
+
       "409":
         $ref: "../responses/common.yaml#/Conflict"
+
+      "429":
+        $ref: "../responses/common.yaml#/TooManyRequests"
 
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"
@@ -1078,8 +1095,13 @@ driverVehicle:
     summary: Update a vehicle
 
     description: |
-      Updates the details of one of the driver's vehicles. Only the supplied fields are updated. The
-      plate number must stay unique across all vehicles (`409` otherwise).
+      Updates the details of one of the driver's vehicles. Only the supplied fields are updated, and
+      `null` clears an optional field. It does not change which vehicle is active. The plate number
+      must stay unique across all vehicles (`409 VALUE_ALREADY_IN_USE` otherwise), and while a
+      delivery is in progress the call answers `409 DRIVER_BUSY`. Invisible and control characters
+      in text fields are rejected (`400`).
+
+      Adding and updating vehicles share a limit of 20 calls per driver in 15 minutes (`429`).
 
     operationId: updateDriverVehicle
 
@@ -1149,6 +1171,9 @@ driverVehicle:
 
       "409":
         $ref: "../responses/common.yaml#/Conflict"
+
+      "429":
+        $ref: "../responses/common.yaml#/TooManyRequests"
 
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"

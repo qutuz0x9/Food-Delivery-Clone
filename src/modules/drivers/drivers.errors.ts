@@ -7,8 +7,14 @@ export class DriverNotFoundError extends NotFoundError {
 }
 
 export class DriverBusyError extends ConflictError {
+  constructor(message = "The working city can't change while a delivery is in progress") {
+    super(message, "DRIVER_BUSY");
+  }
+}
+
+export class DriverVehicleNotFoundError extends NotFoundError {
   constructor() {
-    super("The working city can't change while a delivery is in progress", "DRIVER_BUSY");
+    super("Vehicle not found", "DRIVER_VEHICLE_NOT_FOUND");
   }
 }
 
