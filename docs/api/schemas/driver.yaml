@@ -130,6 +130,7 @@ VehicleInput:
     color:
       type: string
       nullable: true
+      minLength: 1
       maxLength: 50
       description: Colour.
       example: Red
@@ -137,6 +138,7 @@ VehicleInput:
     plateNumber:
       type: string
       nullable: true
+      minLength: 1
       maxLength: 30
       description: Registration plate. Must be unique across all vehicles.
       example: ABC 1234
@@ -144,7 +146,8 @@ VehicleInput:
     manufactureYear:
       type: integer
       nullable: true
-      description: Year of manufacture.
+      minimum: 1900
+      description: Year of manufacture, at most next year.
       example: 2021
 
     insuranceExpiryDate:
@@ -894,6 +897,7 @@ UpdateDriverVehicleRequest:
     color:
       type: string
       nullable: true
+      minLength: 1
       maxLength: 50
       description: Colour.
       example: Red
@@ -901,6 +905,7 @@ UpdateDriverVehicleRequest:
     plateNumber:
       type: string
       nullable: true
+      minLength: 1
       maxLength: 30
       description: Registration plate. Must be unique across all vehicles.
       example: ABC 1234
@@ -908,7 +913,8 @@ UpdateDriverVehicleRequest:
     manufactureYear:
       type: integer
       nullable: true
-      description: Year of manufacture.
+      minimum: 1900
+      description: Year of manufacture, at most next year.
       example: 2021
 
     insuranceExpiryDate:

@@ -14,6 +14,7 @@ import {
   type NewDriverProfile,
   type NewVehicle,
 } from "./drivers.types.js";
+import type { UpdateVehicleInput } from "./drivers.validation.js";
 
 const uniqueViolationConstraint = (error: unknown): string | null => {
   if (typeof error !== "object" || error === null) return null;
@@ -64,6 +65,18 @@ const toVehicleColumns = (data: NewVehicle) => ({
   plateNumber: (data.plateNumber ?? null) as DriverVehicleRow["plateNumber"],
   manufactureYear: data.manufactureYear ?? null,
   insuranceExpiryDate: (data.insuranceExpiryDate ?? null) as DriverVehicleRow["insuranceExpiryDate"],
+});
+
+const toChangedVehicleColumns = (changes: UpdateVehicleInput) => ({
+  ...(changes.vehicleType === undefined ? {} : { vehicleType: changes.vehicleType }),
+  ...(changes.brand === undefined ? {} : { brand: changes.brand as DriverVehicleRow["brand"] }),
+  ...(changes.model === undefined ? {} : { model: changes.model as DriverVehicleRow["model"] }),
+  ...(changes.color === undefined ? {} : { color: changes.color as DriverVehicleRow["color"] }),
+  ...(changes.plateNumber === undefined ? {} : { plateNumber: changes.plateNumber as DriverVehicleRow["plateNumber"] }),
+  ...(changes.manufactureYear === undefined ? {} : { manufactureYear: changes.manufactureYear }),
+  ...(changes.insuranceExpiryDate === undefined
+    ? {}
+    : { insuranceExpiryDate: changes.insuranceExpiryDate as DriverVehicleRow["insuranceExpiryDate"] }),
 });
 
 export class DriversRepository {
@@ -156,5 +169,59 @@ export class DriversRepository {
   async findActiveVehicle(driverId: string, client: DbClient = this.db): Promise<DriverVehicleRow | null> {
     const vehicle = await client.orm.public.DriverVehicle.where({ driverId, isActive: true }).first();
     return vehicle;
+  }
+
+  async findVehicles(driverId: string, client: DbClient = this.db): Promise<DriverVehicleRow[]> {
+    const vehicles = await client.orm.public.DriverVehicle.where({ driverId })
+      .orderBy([(v) => v.createdAt.desc(), (v) => v.id.asc()])
+      .all();
+    // The ORM can't order by a boolean; the sort is stable, so the rest stays newest first.
+    return vehicles.toSorted((a, b) => Number(b.isActive) - Number(a.isActive));
+  }
+
+  async findVehicleByPlate(
+    driverId: string,
+    plateNumber: string,
+    client: DbClient = this.db,
+  ): Promise<DriverVehicleRow | null> {
+    const vehicle = await client.orm.public.DriverVehicle.where({
+      driverId,
+      plateNumber: plateNumber as NonNullable<DriverVehicleRow["plateNumber"]>,
+    }).first();
+    return vehicle;
+  }
+
+  async deactivateVehicles(driverId: string, client: DbClient = this.db): Promise<void> {
+    await client.orm.public.DriverVehicle.where({ driverId, isActive: true }).updateAndCount({ isActive: false });
+  }
+
+  // A full replace, like a new vehicle: an optional field that wasn't sent is cleared.
+  async reactivateVehicle(
+    driverId: string,
+    vehicleId: string,
+    data: NewVehicle,
+    client: DbClient = this.db,
+  ): Promise<DriverVehicleRow | null> {
+    const vehicle = await client.orm.public.DriverVehicle.where({ id: vehicleId, driverId }).update({
+      ...toVehicleColumns(data),
+      isActive: true,
+    });
+    return vehicle;
+  }
+
+  async updateVehicle(
+    driverId: string,
+    vehicleId: string,
+    changes: UpdateVehicleInput,
+    client: DbClient = this.db,
+  ): Promise<DriverVehicleRow | null> {
+    try {
+      const vehicle = await client.orm.public.DriverVehicle.where({ id: vehicleId, driverId }).update(
+        toChangedVehicleColumns(changes),
+      );
+      return vehicle;
+    } catch (error) {
+      throw toDriverConflict(error);
+    }
   }
 }

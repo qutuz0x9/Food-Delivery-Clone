@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { todayUtcDate } from "../../common/timestamps.js";
-import { DOCUMENT_STATUSES, DRIVER_DOCUMENT_TYPES, DRIVER_STATUSES } from "./drivers.types.js";
+import { DOCUMENT_STATUSES, DRIVER_DOCUMENT_TYPES, DRIVER_STATUSES, VEHICLE_TYPES } from "./drivers.types.js";
 
 const E164_PHONE = /^\+[1-9]\d{7,14}$/;
+
+const MIN_MANUFACTURE_YEAR = 1900;
 
 const CONTROL_OR_FORMAT_CHARACTER = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 
@@ -94,3 +96,40 @@ export const reviewDriverDocumentSchema = z.object({
   ),
 });
 export type ReviewDriverDocumentInput = z.infer<typeof reviewDriverDocumentSchema>;
+
+const vehicleText = (label: string, emptyMessage: string, maxLength: number) =>
+  z
+    .string()
+    .trim()
+    .min(1, emptyMessage)
+    .max(maxLength, `${label} must be at most ${maxLength} characters`)
+    .refine((value) => !CONTROL_OR_FORMAT_CHARACTER.test(value), `${label} contains invisible characters`);
+
+// Also used by driver registration (auth.validation.ts).
+export const vehicleSchema = z.object({
+  vehicleType: z.enum(VEHICLE_TYPES, "Vehicle type must be one of: car, motorcycle, scooter, bicycle, van, truck"),
+  brand: vehicleText("Vehicle brand", "Vehicle brand is required", 100),
+  model: vehicleText("Vehicle model", "Vehicle model is required", 100),
+  color: vehicleText("Vehicle color", "Vehicle color can't be empty", 50).nullish(),
+  plateNumber: vehicleText("Plate number", "Plate number can't be empty", 30).nullish(),
+  manufactureYear: z
+    .int("Manufacture year must be a whole number")
+    .min(MIN_MANUFACTURE_YEAR, `Manufacture year must be ${MIN_MANUFACTURE_YEAR} or later`)
+    .refine((year) => year <= new Date().getUTCFullYear() + 1, "Manufacture year can't be after next year")
+    .nullish(),
+  insuranceExpiryDate: z.iso
+    .date("Insurance expiry date must be a real date in YYYY-MM-DD format")
+    .refine((date) => date >= `${MIN_MANUFACTURE_YEAR}-01-01`, `Insurance expiry date must be ${MIN_MANUFACTURE_YEAR} or later`)
+    .nullish(),
+});
+export type CreateVehicleInput = z.infer<typeof vehicleSchema>;
+
+export const updateVehicleSchema = vehicleSchema
+  .partial()
+  .refine((body) => Object.keys(body).length > 0, "Send at least one field to update");
+export type UpdateVehicleInput = z.infer<typeof updateVehicleSchema>;
+
+export const vehicleParamsSchema = z.object({
+  vehicleId: z.uuid("Vehicle id must be a valid UUID"),
+});
+export type VehicleParams = z.infer<typeof vehicleParamsSchema>;

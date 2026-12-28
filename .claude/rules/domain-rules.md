@@ -91,6 +91,10 @@ and ask before inventing a rule.
   or `ready_for_pickup`. Assigning replaces any existing assignment (it is cancelled) unless the order is already picked
   up; the chosen driver must be `active`, work in the branch's city and not be `busy`.
 - `busy` is set by the system while a driver has a delivery in progress; a driver cannot set it.
+- A driver has one vehicle in use (`is_active`); the others are history. Adding a vehicle replaces the active one in one
+  transaction, and adding the plate of one of the driver's own old vehicles turns that row on again. A `busy` driver
+  can't add or edit vehicles. A swap by an approved driver needs no new approval: the contract has none for vehicles.
+  Every vehicle write locks the driver row first; dispatch must lock it too when it sets `busy`. Decided 2026-12-28.
 - Completing a delivery moves the order to `delivered`, the assignment to `completed`, creates an `earnings` row
   (`pending`), increases the driver's `total_deliveries` and makes the driver `available` again.
 - A payout gathers a driver's `pending` earnings for a period; the earnings take the payout's status.
