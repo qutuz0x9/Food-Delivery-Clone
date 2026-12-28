@@ -14,27 +14,41 @@ const specialInstructions = z
   .max(MAX_NOTE_LENGTH, `Special instructions must be at most ${MAX_NOTE_LENGTH} characters`)
   .refine((value) => !CONTROL_OR_FORMAT_CHARACTER.test(value), "Special instructions contain invisible characters")
   .nullable()
-  .default(null)
   .transform((value) => value || null);
+
+const quantity = z
+  .int("Quantity must be a whole number")
+  .min(1, "Quantity must be at least 1")
+  .max(MAX_QUANTITY_PER_LINE, `Quantity must be at most ${MAX_QUANTITY_PER_LINE}`);
 
 const option = z.object({ optionGroupId: id("Option group id"), optionValueId: id("Option value id") });
 
+const options = z
+  .array(option, "Options must be a list")
+  .max(MAX_OPTIONS, `Send at most ${MAX_OPTIONS} options`)
+  .refine(
+    (chosen) => new Set(chosen.map((entry) => entry.optionValueId)).size === chosen.length,
+    "Each option can be chosen once",
+  );
+
 export const addCartItemSchema = z.object({
   menuItemId: id("Menu item id"),
-  quantity: z
-    .int("Quantity must be a whole number")
-    .min(1, "Quantity must be at least 1")
-    .max(MAX_QUANTITY_PER_LINE, `Quantity must be at most ${MAX_QUANTITY_PER_LINE}`)
-    .default(1),
-  specialInstructions,
-  options: z
-    .array(option, "Options must be a list")
-    .max(MAX_OPTIONS, `Send at most ${MAX_OPTIONS} options`)
-    .refine(
-      (options) => new Set(options.map((chosen) => chosen.optionValueId)).size === options.length,
-      "Each option can be chosen once",
-    )
-    .default([]),
+  quantity: quantity.default(1),
+  specialInstructions: specialInstructions.default(null),
+  options: options.default([]),
   replaceCart: z.boolean("replaceCart must be true or false").default(false),
 });
 export type AddCartItemInput = z.infer<typeof addCartItemSchema>;
+
+// No defaults here: a field that isn't sent must keep the line's current value.
+export const updateCartItemSchema = z
+  .object({
+    quantity: quantity.optional(),
+    specialInstructions: specialInstructions.optional(),
+    options: options.optional(),
+  })
+  .refine((body) => Object.keys(body).length > 0, "Send at least one field to update");
+export type UpdateCartItemInput = z.infer<typeof updateCartItemSchema>;
+
+export const cartItemParamsSchema = z.object({ itemId: id("Item id") });
+export type CartItemParams = z.infer<typeof cartItemParamsSchema>;

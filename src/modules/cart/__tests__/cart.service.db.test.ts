@@ -10,7 +10,7 @@ import { CustomersService } from "../../customers/customers.service.js";
 import { MenuItemsRepository } from "../../menu/menu-items.repository.js";
 import { PublicMenuRepository } from "../../menu/public-menu.repository.js";
 import { PublicMenuService } from "../../menu/public-menu.service.js";
-import { CartItemLimitError, CartRestaurantConflictError } from "../cart.errors.js";
+import { CartItemLimitError, CartItemNotFoundError, CartRestaurantConflictError } from "../cart.errors.js";
 import { CartRepository } from "../cart.repository.js";
 import { CartService } from "../cart.service.js";
 import type { AddCartItemInput } from "../cart.validation.js";
@@ -105,13 +105,14 @@ const input = (menuItemId: string, overrides: Partial<AddCartItemInput> = {}): A
 const setup = () => {
   const cartRepository = new CartRepository(db);
   const customersRepository = new CustomersRepository(db);
+  const menuService = new PublicMenuService(new PublicMenuRepository(db), new MenuItemsRepository(db));
   const service = new CartService(
     db,
     cartRepository,
     new CustomersService(db, customersRepository, {} as AccountsService),
-    new PublicMenuService(new PublicMenuRepository(db), new MenuItemsRepository(db)),
+    menuService,
   );
-  return { service, cartRepository, customersRepository };
+  return { service, cartRepository, customersRepository, menuService };
 };
 
 // Holds the first transaction right after its read until the second one has arrived, so both race for real.
@@ -126,6 +127,7 @@ const holdFirstReaderUntilBothArrive = (
     release = resolve;
   });
   const arrive = (client: DbClient): void => {
+    if (client === db) return;
     arrived.add(client);
     if (arrived.size === 2) release();
   };
@@ -140,7 +142,7 @@ const holdFirstReaderUntilBothArrive = (
   vi.spyOn(cartRepository, read).mockImplementation(async (id: string, client: DbClient = db) => {
     arrive(client);
     const result = await original(id, client);
-    if (!held) {
+    if (!held && client !== db) {
       held = true;
       await bothArrived;
     }
@@ -158,6 +160,12 @@ const cartOf = async (customerId: string) => {
     subtotal: Number(cart.subtotal),
     lines: lines.map((line) => ({ menuItemId: line.menuItemId, quantity: line.quantity })),
   };
+};
+
+const twoLines = async (service: CartService, userId: string, itemIds: Restaurant["itemIds"]) => {
+  await service.addItem(userId, input(itemIds[0]));
+  const cart = await service.addItem(userId, input(itemIds[1]));
+  return [cart.items[0]!.id, cart.items[1]!.id] as const;
 };
 
 beforeAll(() => {
@@ -296,6 +304,97 @@ describe("CartService (database)", () => {
       await expect(service.addItem(userId, input(itemIds[0]))).rejects.toThrow("subtotal write failed");
 
       expect(await cartOf(customerId)).toBeNull();
+    });
+  });
+
+  describe("removeItem and clearCart", () => {
+    it("keeps the subtotal right, and deletes the cart with its last line", async () => {
+      const { service } = setup();
+      const { userId, customerId } = await createCustomer();
+      const { itemIds } = await createRestaurant();
+      const [first, second] = await twoLines(service, userId, itemIds);
+
+      await service.removeItem(userId, first);
+      const afterOne = await cartOf(customerId);
+      await service.removeItem(userId, second);
+
+      expect(afterOne?.subtotal).toBe(10.1);
+      expect(afterOne?.lines).toHaveLength(1);
+      expect(await cartOf(customerId)).toBeNull();
+    });
+
+    it("clears the cart with all its lines", async () => {
+      const { service } = setup();
+      const { userId, customerId } = await createCustomer();
+      const { itemIds } = await createRestaurant();
+      await twoLines(service, userId, itemIds);
+
+      await service.clearCart(userId);
+
+      expect(await cartOf(customerId)).toBeNull();
+    });
+
+    it("answers not found for another customer's line and leaves it alone", async () => {
+      const { service } = setup();
+      const owner = await createCustomer();
+      const stranger = await createCustomer();
+      const { itemIds } = await createRestaurant();
+      const [lineId] = await twoLines(service, owner.userId, itemIds);
+      await service.addItem(stranger.userId, input(itemIds[0]));
+
+      await expect(service.removeItem(stranger.userId, lineId)).rejects.toThrow(CartItemNotFoundError);
+      await expect(service.updateItem(stranger.userId, lineId, { quantity: 9 })).rejects.toThrow(CartItemNotFoundError);
+      expect((await cartOf(owner.customerId))?.lines.map((line) => line.quantity)).toStrictEqual([1, 1]);
+    });
+  });
+
+  describe("updateItem", () => {
+    it("joins two lines that become identical and keeps the subtotal right", async () => {
+      const { service } = setup();
+      const { userId, customerId } = await createCustomer();
+      const { itemIds } = await createRestaurant();
+      await service.addItem(userId, input(itemIds[0], { quantity: 2 }));
+      const cart = await service.addItem(userId, input(itemIds[0], { specialInstructions: "No onions" }));
+      const noted = cart.items.find((item) => item.specialInstructions === "No onions")!;
+
+      const changed = await service.updateItem(userId, noted.id, { specialInstructions: null });
+
+      expect(changed.items.map((item) => [item.id, item.quantity])).toStrictEqual([[noted.id, 3]]);
+      expect((await cartOf(customerId))?.subtotal).toBe(30.3);
+    });
+
+    it("answers not found when the line is removed before the change gets the lock", async () => {
+      const { service, menuService } = setup();
+      const { userId, customerId } = await createCustomer();
+      const { itemIds } = await createRestaurant();
+      const [lineId] = await twoLines(service, userId, itemIds);
+      const getMenuItem = menuService.getMenuItem.bind(menuService);
+      vi.spyOn(menuService, "getMenuItem").mockImplementationOnce(async (menuItemId) => {
+        const item = await getMenuItem(menuItemId);
+        await service.removeItem(userId, lineId);
+        return item;
+      });
+
+      await expect(service.updateItem(userId, lineId, { quantity: 3 })).rejects.toThrow(CartItemNotFoundError);
+      expect((await cartOf(customerId))?.subtotal).toBe(10.1);
+    });
+
+    it("keeps the subtotal right when a change and a remove arrive at the same moment", async () => {
+      const { service, cartRepository, customersRepository } = setup();
+      const { userId, customerId } = await createCustomer();
+      const { itemIds } = await createRestaurant();
+      const [first, second] = await twoLines(service, userId, itemIds);
+      holdFirstReaderUntilBothArrive(cartRepository, customersRepository, "findLines");
+
+      const results = await Promise.allSettled([
+        service.updateItem(userId, first, { quantity: 3 }),
+        service.removeItem(userId, second),
+      ]);
+      const cart = await cartOf(customerId);
+
+      expect(results.map((result) => result.status)).toStrictEqual(["fulfilled", "fulfilled"]);
+      expect(cart?.subtotal).toBe(30.3);
+      expect(cart?.lines.map((line) => line.quantity)).toStrictEqual([3]);
     });
   });
 });

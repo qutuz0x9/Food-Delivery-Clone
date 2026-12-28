@@ -227,4 +227,43 @@ describe("CartRepository (database)", () => {
       });
     });
   });
+
+  describe("replaceLine and deleteLine", () => {
+    it("replaces a line's values and options, then removes the line with them", async () => {
+      await withRollback(async (tx) => {
+        const { restaurantId, grill, groupId, valueId } = await createMenu(tx);
+        const { id: cartId } = await repository.createCart(await createCustomer(tx), restaurantId, tx);
+        const options = [{ optionGroupId: groupId, optionValueId: valueId }];
+        await repository.insertLine(cartId, newLine(grill, { options }), tx);
+        const [line] = await repository.findLines(cartId, tx);
+
+        await repository.replaceLine(
+          line!.id,
+          newLine(grill, {
+            quantity: 3,
+            unitPriceInCents: 18_000,
+            specialInstructions: null,
+            options,
+          }),
+          tx,
+        );
+        const [replaced] = await repository.findLines(cartId, tx);
+        const saved = await repository.findLineOptions([line!.id], tx);
+
+        expect(replaced).toMatchObject({ id: line!.id, quantity: 3, specialInstructions: null });
+        expect(Number(replaced?.totalPrice)).toBe(540);
+        expect(saved.map((option) => option.optionValueId)).toStrictEqual([valueId]);
+
+        await repository.replaceLine(line!.id, newLine(grill), tx);
+
+        expect(await repository.findLineOptions([line!.id], tx)).toStrictEqual([]);
+
+        await repository.replaceLine(line!.id, newLine(grill, { options }), tx);
+        await repository.deleteLine(line!.id, tx);
+
+        expect(await repository.findLines(cartId, tx)).toStrictEqual([]);
+        expect(await repository.findLineOptions([line!.id], tx)).toStrictEqual([]);
+      });
+    });
+  });
 });

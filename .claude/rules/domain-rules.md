@@ -63,10 +63,12 @@ and ask before inventing a rule.
   options and note the customer chose; the same item can sit on several lines when the choices differ. A line's unit
   price is the item's base price plus the price adjustment of every chosen option.
 - A cart holds at most 50 lines, a line at most 99, and its note at most 500 characters; the limits are not in the
-  contract (decided 2026-12-27). The cart shows the price saved when the line was last added, and checkout reads the
-  menu again.
+  contract (decided 2026-12-27). The cart shows the price saved when the line was last added or changed, and checkout
+  reads the menu again.
+- Changing a line prices it again from the menu, so a sold-out or hidden item can only be removed. A change that makes
+  two lines identical joins them into the changed line. Removing the last line deletes the cart. Decided 2026-12-28.
 - Every write to a cart locks the customer row first (`CustomersService.lockProfile`), or two requests at once can
-  create two carts, lose a quantity or save a wrong subtotal. Checkout and the change and remove routes must do the same.
+  create two carts, lose a quantity or save a wrong subtotal. Checkout must do the same.
 - Placing an order turns the cart into an order in one transaction: the order starts `pending` with a unique
   `order_number`, the delivery address and the chosen options are copied into the order (snapshots), the first row goes
   into `order_status_history`, a `payment` is created for the chosen method, and the cart is deleted.

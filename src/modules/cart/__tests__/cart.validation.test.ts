@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addCartItemSchema } from "../cart.validation.js";
+import { addCartItemSchema, updateCartItemSchema } from "../cart.validation.js";
 
 const ITEM_ID = "31e9dc29-fd80-5f86-8c09-06b6ee1ef963";
 const GROUP_ID = "56658202-efc2-556c-97f7-bd7b0ad03a99";
@@ -101,5 +101,29 @@ describe("addCartItemSchema", () => {
 
   it("rejects a replaceCart that is not a boolean", () => {
     expect(failedFields({ menuItemId: ITEM_ID, replaceCart: "true" })).toStrictEqual(["replaceCart"]);
+  });
+});
+
+describe("updateCartItemSchema", () => {
+  it.each([
+    [{ quantity: 3 }, { quantity: 3 }],
+    [{ specialInstructions: null }, { specialInstructions: null }],
+    [{ specialInstructions: "   " }, { specialInstructions: null }],
+    [{ options: [] }, { options: [] }],
+    [{ quantity: 99, menuItemId: "other", replaceCart: true }, { quantity: 99 }],
+  ])("keeps only what was sent in %j", (body, expected) => {
+    expect(updateCartItemSchema.parse(body)).toStrictEqual(expected);
+  });
+
+  it.each([
+    {},
+    { unitPrice: 1 },
+    { quantity: 0 },
+    { quantity: 100 },
+    { quantity: null },
+    { specialInstructions: "a".repeat(501) },
+    { options: null },
+  ])("rejects %j", (body) => {
+    expect(updateCartItemSchema.safeParse(body).success).toBe(false);
   });
 });

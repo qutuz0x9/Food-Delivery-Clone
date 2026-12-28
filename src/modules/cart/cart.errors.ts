@@ -1,7 +1,13 @@
-import { ConflictError, ValidationError } from "../../common/errors/http-errors.js";
+import { ConflictError, NotFoundError, ValidationError } from "../../common/errors/http-errors.js";
 
 export const MAX_QUANTITY_PER_LINE = 99;
 export const MAX_LINES_PER_CART = 50;
+
+export class CartItemNotFoundError extends NotFoundError {
+  constructor() {
+    super("Cart item not found", "CART_ITEM_NOT_FOUND");
+  }
+}
 
 export class MenuItemUnavailableError extends ConflictError {
   constructor() {

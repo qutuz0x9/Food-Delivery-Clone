@@ -1,10 +1,11 @@
 import type { DbClient, TransactionRunner, Tx } from "../../prisma/db.js";
 import { CustomerNotFoundError } from "../customers/customers.errors.js";
 import type { CustomersService } from "../customers/index.js";
-import type { PublicMenuService } from "../menu/index.js";
+import type { PublicMenuItemDetailResponse, PublicMenuService } from "../menu/index.js";
 import { findIdenticalLine, toCents, unitPriceInCents } from "./cart-pricing.js";
 import {
   CartItemLimitError,
+  CartItemNotFoundError,
   CartItemQuantityLimitError,
   CartRestaurantConflictError,
   MAX_LINES_PER_CART,
@@ -14,7 +15,13 @@ import {
 import { toCartResponse } from "./cart.mapper.js";
 import type { CartRepository } from "./cart.repository.js";
 import type { CartContents, CartResponse, NewCartLine } from "./cart.types.js";
-import type { AddCartItemInput } from "./cart.validation.js";
+import type { AddCartItemInput, UpdateCartItemInput } from "./cart.validation.js";
+
+const requireLine = (contents: CartContents | null, lineId: string) => {
+  const line = contents?.lines.find((candidate) => candidate.id === lineId);
+  if (!contents || !line) throw new CartItemNotFoundError();
+  return { ...contents, line };
+};
 
 export class CartService {
   private readonly db: TransactionRunner;
@@ -58,6 +65,86 @@ export class CartService {
     });
 
     return this.toResponse(contents);
+  }
+
+  async updateItem(userId: string, lineId: string, input: UpdateCartItemInput): Promise<CartResponse> {
+    const customerId = await this.customerIdOf(userId);
+    // Safe before the lock: a line's dish never changes. Everything else must be read again inside.
+    const { line } = requireLine(await this.readCart(customerId), lineId);
+    const item = await this.menuService.getMenuItem(line.menuItemId);
+    if (!item.isAvailable) throw new MenuItemUnavailableError();
+
+    const contents = await this.db.transaction(async (tx) => {
+      await this.customersService.lockProfile(customerId, tx);
+      const cartId = await this.changeLine(customerId, lineId, item, input, tx);
+      await this.refreshSubtotal(cartId, tx);
+      const saved = await this.readCart(customerId, tx);
+      if (!saved) throw new Error("The cart is gone inside its own transaction");
+      return saved;
+    });
+
+    return this.toResponse(contents);
+  }
+
+  async removeItem(userId: string, lineId: string): Promise<CartResponse | null> {
+    const customerId = await this.customerIdOf(userId);
+
+    const contents = await this.db.transaction(async (tx) => {
+      await this.customersService.lockProfile(customerId, tx);
+      const { cart, lines } = requireLine(await this.readCart(customerId, tx), lineId);
+      if (lines.length === 1) {
+        await this.cartRepository.deleteCart(cart.id, tx);
+        return null;
+      }
+      await this.cartRepository.deleteLine(lineId, tx);
+      await this.refreshSubtotal(cart.id, tx);
+      return this.readCart(customerId, tx);
+    });
+
+    return contents ? this.toResponse(contents) : null;
+  }
+
+  async clearCart(userId: string): Promise<void> {
+    const customerId = await this.customerIdOf(userId);
+
+    await this.db.transaction(async (tx) => {
+      await this.customersService.lockProfile(customerId, tx);
+      const cart = await this.cartRepository.findCart(customerId, tx);
+      if (cart) await this.cartRepository.deleteCart(cart.id, tx);
+    });
+  }
+
+  private async changeLine(
+    customerId: string,
+    lineId: string,
+    item: PublicMenuItemDetailResponse,
+    input: UpdateCartItemInput,
+    tx: Tx,
+  ): Promise<string> {
+    const { cart, lines, options, line } = requireLine(await this.readCart(customerId, tx), lineId);
+    const chosen =
+      input.options ??
+      options
+        .filter((option) => option.shoppingCartItemId === lineId)
+        .map(({ optionGroupId, optionValueId }) => ({ optionGroupId, optionValueId }));
+    const changed: NewCartLine = {
+      menuItemId: line.menuItemId,
+      quantity: input.quantity ?? line.quantity,
+      // Not `??`: a null note means remove it.
+      specialInstructions:
+        input.specialInstructions === undefined ? line.specialInstructions : input.specialInstructions,
+      options: chosen,
+      unitPriceInCents: unitPriceInCents(item, chosen),
+    };
+
+    const otherLines = lines.filter((other) => other.id !== lineId);
+    const twin = findIdenticalLine(otherLines, options, changed);
+    const quantity = changed.quantity + (twin?.quantity ?? 0);
+    if (quantity > MAX_QUANTITY_PER_LINE) throw new CartItemQuantityLimitError();
+
+    if (twin) await this.cartRepository.deleteLine(twin.id, tx);
+    await this.cartRepository.replaceLine(lineId, { ...changed, quantity }, tx);
+    return cart.id;
   }
 
   private async cartIdFor(customerId: string, restaurantId: string, replaceCart: boolean, tx: Tx): Promise<string> {

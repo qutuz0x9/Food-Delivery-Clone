@@ -324,7 +324,7 @@ Conflict:
             error:
               code: CART_RESTAURANT_CONFLICT
         cartItemQuantityLimit:
-          summary: Adding would put more than 99 on one cart line
+          summary: Adding, or joining two lines, would put more than 99 on one cart line
           value:
             success: false
             message: A cart line can hold at most 99
@@ -494,6 +494,13 @@ NotFound:
       schema:
         $ref: "../schemas/common.yaml#/ErrorResponse"
       examples:
+        cartItemNotFound:
+          summary: The line is not in the caller's cart
+          value:
+            success: false
+            message: Cart item not found
+            error:
+              code: CART_ITEM_NOT_FOUND
         deliveryAddressNotFound:
           summary: Saved delivery address not found
           value:
