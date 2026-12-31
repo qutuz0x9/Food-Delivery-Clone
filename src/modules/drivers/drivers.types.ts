@@ -4,9 +4,12 @@ import type { CityResponse } from "../cities/index.js";
 
 export type DriverRow = Scalars<Models.public_Driver>;
 export type DriverVehicleRow = Scalars<Models.public_DriverVehicle>;
+export type DriverLocationRow = Scalars<Models.public_DriverLocation>;
 export type DriverDocumentRow = Scalars<Models.public_DriverDocument>;
 type UserRow = Scalars<Models.identity_User>;
 type CityRow = Scalars<Models.public_City>;
+
+export type DriverAvailabilityRow = Pick<DriverRow, "id" | "status" | "availabilityStatus">;
 
 export type DriverUser = Pick<UserRow, "email" | "phoneNumber">;
 export type DriverAdminUser = Pick<UserRow, "email" | "phoneNumber" | "accountStatus">;
@@ -68,6 +71,26 @@ export const DRIVER_AVAILABILITY_STATUSES = {
   offline: "offline",
   onBreak: "on_break",
 } as const;
+
+export type DriverAvailabilityStatus = (typeof DRIVER_AVAILABILITY_STATUSES)[keyof typeof DRIVER_AVAILABILITY_STATUSES];
+
+export interface DriverStatusChange {
+  readonly status: DriverStatus;
+  readonly availabilityStatus?: DriverAvailabilityStatus;
+}
+
+export interface DriverAvailabilityResponse {
+  readonly status: DriverStatus;
+  readonly availabilityStatus: DriverAvailabilityStatus;
+}
+
+export interface NewDriverLocation {
+  readonly latitude: number;
+  readonly longitude: number;
+  readonly heading?: number | null | undefined;
+  readonly speed?: number | null | undefined;
+  readonly recordedAt: string;
+}
 
 export interface NewVehicle {
   readonly vehicleType: VehicleType;

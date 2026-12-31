@@ -2173,13 +2173,14 @@ adminDriverStatus:
       `driverId`, or a driver whose account was deleted, answers `404 DRIVER_NOT_FOUND`; a `driverId` that isn't a UUID
       answers `400`.
 
-      Only the approval state changes. Login is controlled by the account status (`users.account_status`), which this
-      operation never touches, and the availability status is left as it is: a driver deactivated during a delivery can
-      finish it.
+      Deactivating also sets the driver's availability to `offline`, because only an `active` driver can change it. A
+      `busy` driver stays `busy`: a driver deactivated during a delivery can finish it. Activating never changes the
+      availability, so the driver goes online by hand. Login is controlled by the account status
+      (`users.account_status`), which this operation never touches.
 
       The driver row is locked first, so when two administrators change the same driver at the same moment the second
-      waits and then sees the first one's result. The change and its `audit_log` row (old and new `status`, the acting
-      administrator, IP, `User-Agent`, the server-generated request id) are saved in one transaction.
+      waits and then sees the first one's result. The change and its `audit_log` row (old and new `status`, and the
+      availability when it changes, the acting administrator, IP, `User-Agent`, the server-generated request id) are saved in one transaction.
 
     operationId: updateDriverStatus
 

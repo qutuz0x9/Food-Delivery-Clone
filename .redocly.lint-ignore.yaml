@@ -213,11 +213,17 @@ docs/api/paths/driver.yaml:
     - >-
       #/driverAvailability/patch/requestBody/content/application~1json/examples/invalidAvailabilityStatus/value/availabilityStatus
     - >-
+      #/driverAvailability/patch/requestBody/content/application~1json/examples/busyIsSetBySystem/value/availabilityStatus
+    - >-
       #/driverLocation/post/requestBody/content/application~1json/examples/emptyBody/value
     - >-
       #/driverLocation/post/requestBody/content/application~1json/examples/missingLatitude/value
     - >-
       #/driverLocation/post/requestBody/content/application~1json/examples/latitudeTooLow/value/latitude
+    - >-
+      #/driverLocation/post/requestBody/content/application~1json/examples/headingTooHigh/value/heading
+    - >-
+      #/driverLocation/post/requestBody/content/application~1json/examples/speedTooHigh/value/speed
     - >-
       #/driverLocation/post/requestBody/content/application~1json/examples/invalidRecordedAt/value/recordedAt
 docs/api/paths/admin.yaml:

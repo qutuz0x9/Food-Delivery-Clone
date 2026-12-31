@@ -13,9 +13,13 @@ import type { DriversRepository } from "./drivers.repository.js";
 import {
   DRIVER_AUDIT,
   DRIVER_AVAILABILITY_STATUSES,
+  DRIVER_STATUSES,
   type AdminDriverSummary,
+  type DriverAvailabilityStatus,
   type DriverProfileChanges,
   type DriverProfileResponse,
+  type DriverStatus,
+  type DriverStatusChange,
   type DriverUser,
   type NewDriverProfile,
 } from "./drivers.types.js";
@@ -42,6 +46,12 @@ const toProfileChanges = (input: UpdateDriverProfileInput, cityChanged: boolean)
   ...(input.licenseExpiryDate === undefined ? {} : { licenseExpiryDate: input.licenseExpiryDate }),
   ...(cityChanged && input.workingCityId !== undefined ? { workingCityId: input.workingCityId } : {}),
 });
+
+// A busy driver stays busy: they still carry an order and can finish it.
+const mustGoOffline = (status: DriverStatus, availabilityStatus: DriverAvailabilityStatus): boolean =>
+  status === DRIVER_STATUSES.inactive &&
+  availabilityStatus !== DRIVER_AVAILABILITY_STATUSES.busy &&
+  availabilityStatus !== DRIVER_AVAILABILITY_STATUSES.offline;
 
 const hasChanges = (changes: object): boolean => Object.keys(changes).length > 0;
 
@@ -125,15 +135,25 @@ export class DriversService {
       if (!current) throw new DriverNotFoundError();
       if (current.status === status) throw new DriverStatusUnchangedError();
 
-      await this.driversRepository.setStatus(driverId, status, tx);
+      const goesOffline = mustGoOffline(status, current.availabilityStatus);
+      const oldValue: DriverStatusChange = {
+        status: current.status,
+        ...(goesOffline ? { availabilityStatus: current.availabilityStatus } : {}),
+      };
+      const newValue: DriverStatusChange = {
+        status,
+        ...(goesOffline ? { availabilityStatus: DRIVER_AVAILABILITY_STATUSES.offline } : {}),
+      };
+
+      await this.driversRepository.setStatus(driverId, newValue, tx);
       await this.auditService.record(
         actor,
         {
           action: DRIVER_AUDIT.setStatus,
           entityName: DRIVER_AUDIT.entityName,
           entityId: driverId,
-          oldValue: { status: current.status },
-          newValue: { status },
+          oldValue: { ...oldValue },
+          newValue: { ...newValue },
         },
         tx,
       );

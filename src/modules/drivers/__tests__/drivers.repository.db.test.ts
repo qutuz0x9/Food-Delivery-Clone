@@ -304,7 +304,7 @@ describe("DriversRepository (database)", () => {
         const other = await repository.createDriver(newDriver((await createUser(tx)).id, city.id), tx);
         await tx.orm.public.Driver.where({ id: driver.id }).update({ updatedAt: "2026-01-01 00:00:00" as TimestampString<6> });
 
-        await repository.setStatus(driver.id, "active", tx);
+        await repository.setStatus(driver.id, { status: "active" }, tx);
 
         const changed = await tx.orm.public.Driver.where({ id: driver.id }).first();
         const untouched = await tx.orm.public.Driver.where({ id: other.id }).first();

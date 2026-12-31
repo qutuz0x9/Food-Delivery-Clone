@@ -6,15 +6,16 @@ import {
   DRIVER_AVAILABILITY_STATUSES,
   DRIVER_STATUSES,
   type AdminDriverRow,
+  type DriverAvailabilityRow,
   type DriverProfileChanges,
   type DriverRow,
-  type DriverStatus,
+  type DriverStatusChange,
   type DriverVehicleRow,
   type DriverWithRelationsRow,
   type NewDriverProfile,
   type NewVehicle,
 } from "./drivers.types.js";
-import type { UpdateVehicleInput } from "./drivers.validation.js";
+import type { UpdateAvailabilityInput, UpdateVehicleInput } from "./drivers.validation.js";
 
 const uniqueViolationConstraint = (error: unknown): string | null => {
   if (typeof error !== "object" || error === null) return null;
@@ -133,6 +134,23 @@ export class DriversRepository {
     return driver;
   }
 
+  async findAvailability(userId: string, client: DbClient = this.db): Promise<DriverAvailabilityRow | null> {
+    const driver = await client.orm.public.Driver.where({ userId }).select("id", "status", "availabilityStatus").first();
+    return driver;
+  }
+
+  // The rules are part of the write: dispatch or an admin may change the same row at the same moment.
+  async setAvailabilityIfAllowed(
+    userId: string,
+    availabilityStatus: UpdateAvailabilityInput["availabilityStatus"],
+    client: DbClient = this.db,
+  ): Promise<boolean> {
+    const changed = await client.orm.public.Driver.where({ userId, status: DRIVER_STATUSES.active })
+      .where((d) => d.availabilityStatus.neq(DRIVER_AVAILABILITY_STATUSES.busy))
+      .updateAndCount({ availabilityStatus, updatedAt: nowTimestamp() });
+    return changed === 1;
+  }
+
   // Two status changes at once must each record the status they really replaced in audit_log.old_value.
   async lockById(driverId: string, tx: Tx): Promise<void> {
     const lock = this.db.raw.sql`SELECT id FROM public.drivers WHERE id = ${driverId}::uuid FOR NO KEY UPDATE`
@@ -162,8 +180,8 @@ export class DriversRepository {
     return driver;
   }
 
-  async setStatus(driverId: string, status: DriverStatus, client: DbClient = this.db): Promise<void> {
-    await client.orm.public.Driver.where({ id: driverId }).updateAndCount({ status, updatedAt: nowTimestamp() });
+  async setStatus(driverId: string, change: DriverStatusChange, client: DbClient = this.db): Promise<void> {
+    await client.orm.public.Driver.where({ id: driverId }).updateAndCount({ ...change, updatedAt: nowTimestamp() });
   }
 
   async findActiveVehicle(driverId: string, client: DbClient = this.db): Promise<DriverVehicleRow | null> {

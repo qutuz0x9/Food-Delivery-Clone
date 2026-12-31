@@ -1430,6 +1430,9 @@ driverAvailability:
       "403":
         $ref: "../responses/common.yaml#/Forbidden"
 
+      "404":
+        $ref: "../responses/common.yaml#/NotFound"
+
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"
 
@@ -1441,9 +1444,10 @@ driverAvailability:
 
     description: |
       Sets the driver `available`, `offline` or `on_break`. Only drivers whose approval status is
-      `active` can go available (`403` otherwise). `busy` is set by the system while a delivery is in
-      progress and cannot be requested; while one is in progress the driver cannot go `offline` or
-      `on_break` (`409`). Only available drivers are offered new delivery requests.
+      `active` can change their availability (`403` otherwise). `busy` is set by the system while a
+      delivery is in progress and cannot be requested (`400`); while one is in progress the driver
+      cannot change availability at all (`409`). Sending the current value again answers `200`. Only
+      available drivers are offered new delivery requests.
 
     operationId: updateDriverAvailability
 
@@ -1468,6 +1472,10 @@ driverAvailability:
               summary: "`availabilityStatus` is not one of the allowed values (400)"
               value:
                 availabilityStatus: not_a_valid_value
+            busyIsSetBySystem:
+              summary: "`busy` is set by the system only (400)"
+              value:
+                availabilityStatus: busy
 
     responses:
       "200":
@@ -1493,6 +1501,9 @@ driverAvailability:
       "403":
         $ref: "../responses/common.yaml#/Forbidden"
 
+      "404":
+        $ref: "../responses/common.yaml#/NotFound"
+
       "409":
         $ref: "../responses/common.yaml#/Conflict"
 
@@ -1509,7 +1520,12 @@ driverLocation:
     description: |
       Records the driver's current position. Positions are stored as history, one per timestamp;
       sending the same `recordedAt` twice is rejected with `409`. When `recordedAt` is omitted the
-      server time is used. Only drivers whose approval status is `active` can send their location.
+      server time is used. It may be at most 1 minute in the future and 1 hour old (`400`), because
+      the newest position is the one with the latest `recordedAt`.
+
+      Only drivers whose approval status is `active` can send their location (`403`), and not while
+      they are `offline` (`409`). A driver deactivated during a delivery can still send it until the
+      delivery ends. Limited to 60 requests a minute per driver (`429`).
 
     operationId: updateDriverLocation
 
@@ -1530,7 +1546,6 @@ driverLocation:
                 longitude: 31.2394
                 heading: 90
                 speed: 32.5
-                recordedAt: "2024-10-05T19:05:00.000Z"
             emptyBody:
               summary: Empty body (400)
               value: {}
@@ -1540,7 +1555,6 @@ driverLocation:
                 longitude: 31.2394
                 heading: 90
                 speed: 32.5
-                recordedAt: 2024-10-05T19:05:00.000Z
             latitudeTooLow:
               summary: "`latitude` below the minimum of -90 (400)"
               value:
@@ -1548,7 +1562,18 @@ driverLocation:
                 longitude: 31.2394
                 heading: 90
                 speed: 32.5
-                recordedAt: 2024-10-05T19:05:00.000Z
+            headingTooHigh:
+              summary: "`heading` above the maximum of 359 (400)"
+              value:
+                latitude: 30.0561
+                longitude: 31.2394
+                heading: 360
+            speedTooHigh:
+              summary: "`speed` above the maximum of 999.99 (400)"
+              value:
+                latitude: 30.0561
+                longitude: 31.2394
+                speed: 1000
             invalidRecordedAt:
               summary: "`recordedAt` is not a valid date (400)"
               value:
@@ -1580,8 +1605,14 @@ driverLocation:
       "403":
         $ref: "../responses/common.yaml#/Forbidden"
 
+      "404":
+        $ref: "../responses/common.yaml#/NotFound"
+
       "409":
         $ref: "../responses/common.yaml#/Conflict"
+
+      "429":
+        $ref: "../responses/common.yaml#/TooManyRequests"
 
       "500":
         $ref: "../responses/common.yaml#/InternalServerError"

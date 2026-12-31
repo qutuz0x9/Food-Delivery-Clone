@@ -183,6 +183,21 @@ describe("DriversService status (database)", () => {
       });
     });
 
+    it.each([
+      ["available", "offline"],
+      ["busy", "busy"],
+    ] as const)("turns an active driver who is %s into inactive and %s", async (before, after) => {
+      const { service } = setup();
+      const actor = await createActor();
+      const { driverId } = await createDriver();
+      await db.orm.public.Driver.where({ id: driverId }).updateAndCount({ status: "active", availabilityStatus: before });
+
+      const result = await service.setStatus(driverId, "inactive", actor);
+
+      expect(result).toMatchObject({ status: "inactive", availabilityStatus: after });
+      expect(await driverRow(driverId)).toMatchObject({ status: "inactive", availabilityStatus: after });
+    });
+
     it("rolls the status back when the audit insert fails", async () => {
       const { service, auditRepository } = setup();
       const actor = await createActor();
