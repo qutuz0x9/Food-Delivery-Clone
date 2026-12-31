@@ -17,6 +17,7 @@ import type {
   AdminDriverRow,
   DriverProfileChanges,
   DriverRow,
+  DriverStatusChange,
   DriverVehicleRow,
   DriverWithRelationsRow,
   NewDriverProfile,
@@ -105,7 +106,7 @@ const setup = () => {
     findSummaryForAdmin: vi.fn(
       async (_driverId: string, _client?: unknown): Promise<AdminDriverRow | null> => adminDriverRow,
     ),
-    setStatus: vi.fn(async (_driverId: string, _status: string, _client?: unknown): Promise<void> => undefined),
+    setStatus: vi.fn(async (_driverId: string, _change: DriverStatusChange, _client?: unknown): Promise<void> => undefined),
   };
   const citiesService = { isActive: vi.fn(async (_cityId: string): Promise<boolean> => true) };
   const accountsService = {
@@ -437,7 +438,7 @@ describe("DriversService", () => {
 
       expect(db.transaction).toHaveBeenCalledTimes(1);
       expect(driversRepository.lockById).toHaveBeenCalledExactlyOnceWith("driver-1", tx);
-      expect(driversRepository.setStatus).toHaveBeenCalledExactlyOnceWith("driver-1", "active", tx);
+      expect(driversRepository.setStatus).toHaveBeenCalledExactlyOnceWith("driver-1", { status: "active" }, tx);
       expect(audit.record).toHaveBeenCalledExactlyOnceWith(
         actor,
         {
@@ -462,6 +463,39 @@ describe("DriversService", () => {
       expect(driversRepository.lockById.mock.invocationCallOrder[0]).toBeLessThan(
         driversRepository.findSummaryForAdmin.mock.invocationCallOrder[0] ?? 0,
       );
+    });
+
+    it.each(["available", "on_break"] as const)("sends a driver who is %s offline and audits both values", async (availabilityStatus) => {
+      const { service, tx, driversRepository, audit } = setup();
+      driversRepository.findSummaryForAdmin.mockResolvedValue({ ...adminDriverRow, status: "active", availabilityStatus } as AdminDriverRow);
+
+      await service.setStatus("driver-1", "inactive", actor);
+
+      const change = { status: "inactive", availabilityStatus: "offline" };
+      expect(driversRepository.setStatus).toHaveBeenCalledExactlyOnceWith("driver-1", change, tx);
+      expect(audit.record).toHaveBeenCalledExactlyOnceWith(
+        actor,
+        expect.objectContaining({ oldValue: { status: "active", availabilityStatus }, newValue: change }),
+        tx,
+      );
+    });
+
+    it("keeps a busy driver busy", async () => {
+      const { service, tx, driversRepository } = setup();
+      driversRepository.findSummaryForAdmin.mockResolvedValue({ ...adminDriverRow, status: "active", availabilityStatus: "busy" } as AdminDriverRow);
+
+      await service.setStatus("driver-1", "inactive", actor);
+
+      expect(driversRepository.setStatus).toHaveBeenCalledExactlyOnceWith("driver-1", { status: "inactive" }, tx);
+    });
+
+    it("leaves the availability alone when it activates a driver", async () => {
+      const { service, tx, driversRepository } = setup();
+      driversRepository.findSummaryForAdmin.mockResolvedValue({ ...adminDriverRow, status: "inactive", availabilityStatus: "on_break" } as AdminDriverRow);
+
+      await service.setStatus("driver-1", "active", actor);
+
+      expect(driversRepository.setStatus).toHaveBeenCalledExactlyOnceWith("driver-1", { status: "active" }, tx);
     });
 
     it("records the status it replaced, not pending, when the driver was active", async () => {

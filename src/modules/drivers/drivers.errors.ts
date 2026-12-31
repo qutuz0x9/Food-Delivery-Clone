@@ -1,4 +1,4 @@
-import { ConflictError, NotFoundError, ValidationError } from "../../common/errors/http-errors.js";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../common/errors/http-errors.js";
 
 export class DriverNotFoundError extends NotFoundError {
   constructor() {
@@ -9,6 +9,24 @@ export class DriverNotFoundError extends NotFoundError {
 export class DriverBusyError extends ConflictError {
   constructor(message = "The working city can't change while a delivery is in progress") {
     super(message, "DRIVER_BUSY");
+  }
+}
+
+export class DriverNotActiveError extends ForbiddenError {
+  constructor() {
+    super("Only an approved, active driver can do this", "DRIVER_NOT_ACTIVE");
+  }
+}
+
+export class DriverOfflineError extends ConflictError {
+  constructor() {
+    super("An offline driver can't send a location", "DRIVER_OFFLINE");
+  }
+}
+
+export class LocationAlreadyRecordedError extends ConflictError {
+  constructor() {
+    super("A location with this time is already recorded", "LOCATION_ALREADY_RECORDED");
   }
 }
 

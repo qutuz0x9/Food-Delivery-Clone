@@ -16,6 +16,7 @@ import {
 } from "./modules/menu/menu.module.js";
 import {
   adminDriversRouter,
+  driverAvailabilityRouter,
   driverFilesRouter,
   driversRouter,
   driverVehiclesRouter,
@@ -72,6 +73,7 @@ apiRouter.use(
   driversRouter,
   driverFilesRouter,
   driverVehiclesRouter,
+  driverAvailabilityRouter,
 );
 apiRouter.use("/admin/me", authenticate, requireRole(ROLE_NAMES.admin), adminRouter);
 apiRouter.use("/admin/cities", authenticate, requireRole(ROLE_NAMES.admin), adminCitiesRouter);

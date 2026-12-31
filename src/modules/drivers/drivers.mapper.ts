@@ -3,9 +3,11 @@ import { parseUtcTimestamp } from "../../common/timestamps.js";
 import type {
   AdminDriverSummary,
   DriverAdminUser,
+  DriverAvailabilityResponse,
   DriverCity,
   DriverDocumentResponse,
   DriverDocumentRow,
+  DriverAvailabilityRow,
   DriverProfileResponse,
   DriverRow,
   DriverUser,
@@ -14,6 +16,11 @@ import type {
 } from "./drivers.types.js";
 
 const toIsoString = (timestamp: string): string => parseUtcTimestamp(timestamp).toISOString();
+
+export const toDriverAvailabilityResponse = (driver: DriverAvailabilityRow): DriverAvailabilityResponse => ({
+  status: driver.status,
+  availabilityStatus: driver.availabilityStatus,
+});
 
 export const toDriverVehicleResponse = (vehicle: DriverVehicleRow): DriverVehicleResponse => ({
   id: vehicle.id,

@@ -218,6 +218,27 @@ Conflict:
             message: The working city can't change while a delivery is in progress
             error:
               code: DRIVER_BUSY
+        driverAvailabilityBusy:
+          summary: Availability can't change while a delivery is in progress
+          value:
+            success: false
+            message: Availability can't change while a delivery is in progress
+            error:
+              code: DRIVER_BUSY
+        driverOffline:
+          summary: An offline driver can't send a location
+          value:
+            success: false
+            message: An offline driver can't send a location
+            error:
+              code: DRIVER_OFFLINE
+        locationAlreadyRecorded:
+          summary: The driver already sent a location with this time
+          value:
+            success: false
+            message: A location with this time is already recorded
+            error:
+              code: LOCATION_ALREADY_RECORDED
         driverVehicleBusy:
           summary: A vehicle can't change while a delivery is in progress
           value:
@@ -457,6 +478,13 @@ Forbidden:
             message: You do not have permission to perform this action
             error:
               code: FORBIDDEN
+        driverNotActive:
+          summary: The driver is pending or inactive
+          value:
+            success: false
+            message: Only an approved, active driver can do this
+            error:
+              code: DRIVER_NOT_ACTIVE
 
 InvalidVerificationCode:
   description: The verification code is wrong, has expired, or was already used. Request a new code and try again.

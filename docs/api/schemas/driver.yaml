@@ -1136,13 +1136,16 @@ UpdateDriverLocationRequest:
       format: double
       nullable: true
       minimum: 0
+      maximum: 999.99
       description: Speed in km/h.
       example: 32.5
 
     recordedAt:
       type: string
       format: date-time
-      description: When the position was measured. Defaults to the server time.
+      description: |
+        When the position was measured, with a time zone. At most 1 minute in the future and 1 hour old.
+        Defaults to the server time.
       example: "2024-10-05T19:05:00.000Z"
 
 UpdateDriverLocationResponse:

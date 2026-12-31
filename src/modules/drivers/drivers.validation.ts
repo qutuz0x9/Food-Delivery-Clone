@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { todayUtcDate } from "../../common/timestamps.js";
-import { DOCUMENT_STATUSES, DRIVER_DOCUMENT_TYPES, DRIVER_STATUSES, VEHICLE_TYPES } from "./drivers.types.js";
+import {
+  DOCUMENT_STATUSES,
+  DRIVER_AVAILABILITY_STATUSES,
+  DRIVER_DOCUMENT_TYPES,
+  DRIVER_STATUSES,
+  VEHICLE_TYPES,
+} from "./drivers.types.js";
 
 const E164_PHONE = /^\+[1-9]\d{7,14}$/;
 
@@ -68,6 +74,53 @@ export const updateDriverStatusSchema = z.object({
   status: z.enum([DRIVER_STATUSES.active, DRIVER_STATUSES.inactive], "Status must be active or inactive"),
 });
 export type UpdateDriverStatusInput = z.infer<typeof updateDriverStatusSchema>;
+
+export const updateAvailabilitySchema = z.object({
+  availabilityStatus: z.enum(
+    [
+      DRIVER_AVAILABILITY_STATUSES.available,
+      DRIVER_AVAILABILITY_STATUSES.offline,
+      DRIVER_AVAILABILITY_STATUSES.onBreak,
+    ],
+    "Availability status must be available, offline or on_break",
+  ),
+});
+export type UpdateAvailabilityInput = z.infer<typeof updateAvailabilitySchema>;
+
+// driver_locations.speed is Numeric(5, 2).
+const MAX_SPEED = 999.99;
+
+const MAX_CLOCK_AHEAD_MS = 60 * 1000;
+const MAX_LOCATION_AGE_MS = 60 * 60 * 1000;
+
+const coordinate = (label: string, limit: number) =>
+  z
+    .number(`${label} must be a number`)
+    .min(-limit, `${label} must be between -${limit} and ${limit}`)
+    .max(limit, `${label} must be between -${limit} and ${limit}`);
+
+export const recordLocationSchema = z.object({
+  latitude: coordinate("Latitude", 90),
+  longitude: coordinate("Longitude", 180),
+  heading: z
+    .int("Heading must be a whole number")
+    .min(0, "Heading must be between 0 and 359")
+    .max(359, "Heading must be between 0 and 359")
+    .nullish(),
+  speed: z
+    .number("Speed must be a number")
+    .min(0, `Speed must be between 0 and ${MAX_SPEED}`)
+    .max(MAX_SPEED, `Speed must be between 0 and ${MAX_SPEED}`)
+    .nullish(),
+  // recorded_at has no time zone and Postgres drops an offset silently, so the time is turned into UTC here.
+  recordedAt: z.iso
+    .datetime({ offset: true, error: "Recorded at must be a real date and time with a time zone" })
+    .transform((value) => new Date(value).toISOString())
+    .refine((value) => Date.parse(value) <= Date.now() + MAX_CLOCK_AHEAD_MS, "Recorded at can't be in the future")
+    .refine((value) => Date.parse(value) >= Date.now() - MAX_LOCATION_AGE_MS, "Recorded at can't be more than 1 hour old")
+    .optional(),
+});
+export type RecordLocationInput = z.infer<typeof recordLocationSchema>;
 
 export const uploadDriverDocumentSchema = z.object({
   documentType: z.enum(
